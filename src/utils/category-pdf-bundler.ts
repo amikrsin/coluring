@@ -199,7 +199,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
   });
 
   // Brand kicker
-  coverPage.drawText('CLORZILLA  |  FREE PRINTABLE COLORING PACK', {
+  coverPage.drawText('CLORZILLA.COM  |  FREE PRINTABLE COLORING PACK', {
     x: margin,
     y: stripeY - 34,
     size: 10,
@@ -317,7 +317,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
     color: rgb(0.86, 0.89, 0.92),
   });
   coverPage.drawText(
-    'Clorzilla  |  Free for Personal, Home & Classroom Printing  |  Print Tip: Select "Fit to Page" for clean margins.',
+    'clorzilla.com  |  Free for Personal, Home & Classroom Printing  |  Print Tip: Select "Fit to Page" for clean margins.',
     {
       x: margin,
       y: 44,
@@ -360,7 +360,28 @@ export async function buildAndDownloadCategoryPdfPack(params: {
             srcDoc,
             srcDoc.getPageIndices()
           );
-          copiedPages.forEach((p) => mergedPdf.addPage(p));
+          const footerText = `clorzilla.com  |  Free Printable  |  ${paper.label}`;
+          const footerW = fontRegular.widthOfTextAtSize(footerText, 8.5);
+          copiedPages.forEach((p) => {
+            mergedPdf.addPage(p);
+            const { width: pw } = p.getSize();
+            const boxW = footerW + 20;
+            p.drawRectangle({
+              x: Math.max(12, (pw - boxW) / 2),
+              y: 8,
+              width: boxW,
+              height: 15,
+              color: rgb(1, 1, 1),
+              opacity: 0.92,
+            });
+            p.drawText(footerText, {
+              x: (pw - footerW) / 2,
+              y: 12,
+              size: 8.5,
+              font: fontRegular,
+              color: rgb(0.38, 0.44, 0.52),
+            });
+          });
           copiedDirectPdf = true;
         }
       } catch {
@@ -409,7 +430,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
       });
 
       page.drawText(
-        sanitizePdfWinAnsi(`Clorzilla  |  Free Printable  |  ${paper.label}`),
+        sanitizePdfWinAnsi(`clorzilla.com  |  Free Printable  |  ${paper.label}`),
         {
           x: pageMarginX,
           y: 16,

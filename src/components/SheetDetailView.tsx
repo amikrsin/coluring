@@ -19,6 +19,7 @@ import { getLineArtDataUri } from '../data/line-art';
 import { slugify } from '../data/catalog-store';
 import { renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 import { generateColoringPdfBytes } from '../utils/pdf-generator';
+import { stampPdfBytesWithDomain } from '../utils/print-brand';
 import { SheetCard } from './SheetCard';
 import { AdSlot } from './AdSlot';
 
@@ -119,7 +120,11 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
       try {
         const res = await fetch(pdfHref, { mode: 'cors' });
         if (res.ok) {
-          const blob = await res.blob();
+          const rawBuf = await res.arrayBuffer();
+          const brandedBytes = await stampPdfBytesWithDomain(rawBuf);
+          const blob = new Blob([new Uint8Array(brandedBytes)], {
+            type: 'application/pdf',
+          });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
@@ -257,6 +262,10 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                   <span>Preparing high-resolution preview...</span>
                 </div>
               )}
+            </div>
+
+            <div className="hidden print:block text-center text-xs font-semibold text-[#475569] pt-2">
+              clorzilla.com · Free Printable
             </div>
 
             <div className="no-print mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">

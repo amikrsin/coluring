@@ -180,7 +180,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               >
                 Contact Page
               </button>{' '}
-              or email <a href="mailto:privacy@clorzilla.app" className="font-mono text-xs text-[#0F1E36] dark:text-white underline">privacy@clorzilla.app</a>.
+              or email <a href="mailto:ami.kr.sin@gmail.com" className="font-mono text-xs text-[#0F1E36] dark:text-white underline">ami.kr.sin@gmail.com</a>.
             </p>
           </section>
         </article>
@@ -263,10 +263,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
               If you believe that any coloring page, preview image, or printable PDF hosted on Clorzilla infringes your copyright, please email our designated Copyright Agent at{' '}
               <a
-                href="mailto:dmca@clorzilla.app"
+                href="mailto:ami.kr.sin@gmail.com"
                 className="font-mono font-bold text-[#E63946] hover:underline"
               >
-                dmca@clorzilla.app
+                ami.kr.sin@gmail.com
               </a>{' '}
               with the following required information:
             </p>
@@ -395,14 +395,14 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                   <p className="text-sm text-[#334155] dark:text-slate-300 leading-relaxed">
                     Thank you, <strong>{contactName}</strong>. You can also send your message directly via your email client to{' '}
                     <a
-                      href={`mailto:hello@clorzilla.app?subject=${encodeURIComponent(
+                      href={`mailto:ami.kr.sin@gmail.com?subject=${encodeURIComponent(
                         `[Clorzilla] ${contactTopic}`
                       )}&body=${encodeURIComponent(
                         `From: ${contactName} (${contactEmail})\n\n${contactMessage}`
                       )}`}
                       className="font-bold text-[#E63946] underline"
                     >
-                      hello@clorzilla.app
+                      ami.kr.sin@gmail.com
                     </a>{' '}
                     for fastest email delivery.
                   </p>
@@ -506,35 +506,13 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               <div className="space-y-3 text-sm">
                 <div>
                   <div className="text-xs font-bold text-[#64748B] dark:text-slate-400">
-                    General Support &amp; Requests
+                    All Communications (Support, Requests, Educators &amp; DMCA)
                   </div>
                   <a
-                    href="mailto:hello@clorzilla.app"
+                    href="mailto:ami.kr.sin@gmail.com"
                     className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
                   >
-                    hello@clorzilla.app
-                  </a>
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#64748B] dark:text-slate-400">
-                    Educators &amp; Schools
-                  </div>
-                  <a
-                    href="mailto:teachers@clorzilla.app"
-                    className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
-                  >
-                    teachers@clorzilla.app
-                  </a>
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#64748B] dark:text-slate-400">
-                    Copyright &amp; DMCA Agent
-                  </div>
-                  <a
-                    href="mailto:dmca@clorzilla.app"
-                    className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
-                  >
-                    dmca@clorzilla.app
+                    ami.kr.sin@gmail.com
                   </a>
                 </div>
               </div>

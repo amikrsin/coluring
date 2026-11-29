@@ -1,0 +1,129 @@
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+
+export const BRAND_DOMAIN = 'clorzilla.com';
+
+/**
+ * Stamps a clean, subtle `clorzilla.com  |  Free Printable` footer in the bottom
+ * margin of every page in an existing PDF (e.g. uploaded/R2 PDFs) without obscuring artwork.
+ */
+export async function stampPdfBytesWithDomain(
+  input: ArrayBuffer | Uint8Array
+): Promise<Uint8Array> {
+  const sourceBytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  try {
+    const doc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const label = `${BRAND_DOMAIN}  |  Free Printable`;
+    const fontSize = 8.5;
+    const textWidth = font.widthOfTextAtSize(label, fontSize);
+
+    for (const page of doc.getPages()) {
+      const { width } = page.getSize();
+      const boxW = textWidth + 20;
+      const boxX = Math.max(12, (width - boxW) / 2);
+
+      // Clean white margin backing so footer text stays legible on any page
+      page.drawRectangle({
+        x: boxX,
+        y: 8,
+        width: boxW,
+        height: 15,
+        color: rgb(1, 1, 1),
+        opacity: 0.92,
+      });
+
+      page.drawText(label, {
+        x: (width - textWidth) / 2,
+        y: 12,
+        size: fontSize,
+        font,
+        color: rgb(0.38, 0.44, 0.52),
+      });
+    }
+
+    return await doc.save();
+  } catch {
+    return sourceBytes;
+  }
+}
+
+/**
+ * Composites a coloring canvas onto a crisp white export canvas with a clean
+ * `clorzilla.com` bottom footer bar for JPG/PNG image downloads and printouts.
+ */
+export function createBrandedCanvasImageDataUrl(
+  sourceCanvas: HTMLCanvasElement,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
+  quality = 0.94
+): string {
+  const w = sourceCanvas.width;
+  const h = sourceCanvas.height;
+  const footerHeight = Math.max(36, Math.round(h * 0.036));
+
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h + footerHeight;
+  const ctx = out.getContext('2d');
+  if (!ctx) {
+    return sourceCanvas.toDataURL(mimeType, quality);
+  }
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(sourceCanvas, 0, 0, w, h);
+
+  // Subtle divider line above footer
+  ctx.strokeStyle = '#E2E8F0';
+  ctx.lineWidth = Math.max(1, Math.round(w * 0.001));
+  ctx.beginPath();
+  ctx.moveTo(Math.round(w * 0.04), h + 1);
+  ctx.lineTo(Math.round(w * 0.96), h + 1);
+  ctx.stroke();
+
+  const fontSize = Math.max(14, Math.round(footerHeight * 0.44));
+  ctx.fillStyle = '#475569';
+  ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    `${BRAND_DOMAIN}  ·  Free Printable & Online Coloring`,
+    w / 2,
+    h + footerHeight / 2 + 1
+  );
+
+  return out.toDataURL(mimeType, quality);
+}
+
+/**
+ * Fetches a PDF URL, stamps `clorzilla.com` into the bottom margin of every page,
+ * and triggers a clean browser file download (falling back to direct link if blocked).
+ */
+export async function downloadBrandedPdf(url: string, fileName: string): Promise<void> {
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (res.ok) {
+      const brandedBytes = await stampPdfBytesWithDomain(await res.arrayBuffer());
+      const blob = new Blob([new Uint8Array(brandedBytes)], {
+        type: 'application/pdf',
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      return;
+    }
+  } catch {
+    // Fall back to direct anchor navigation if cross-origin fetch fails
+  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}

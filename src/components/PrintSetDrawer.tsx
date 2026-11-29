@@ -3,6 +3,7 @@ import { X, Printer, Trash2, Download, Paintbrush } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
+import { downloadBrandedPdf } from '../utils/print-brand';
 import { renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 
 interface PrintSetDrawerProps {
@@ -96,7 +97,7 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
         <div class="sheet-page">
           <div class="sheet-header">${safeTitle}</div>
           <img src="${safeImg}" alt="${safeTitle}" />
-          <div class="sheet-footer">Clorzilla · ${paperSize === 'a4' ? 'A4' : 'US Letter'} Printable</div>
+          <div class="sheet-footer">clorzilla.com · ${paperSize === 'a4' ? 'A4' : 'US Letter'} Printable</div>
         </div>
       `;
       })
@@ -229,6 +230,13 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
                     <a
                       href={sheet.pdfUrls[paperSize]}
                       download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void downloadBrandedPdf(
+                          sheet.pdfUrls[paperSize],
+                          `clorzilla-${sheet.id}-${paperSize}.pdf`
+                        );
+                      }}
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946]"
                     >
                       <Download className="w-3.5 h-3.5" />

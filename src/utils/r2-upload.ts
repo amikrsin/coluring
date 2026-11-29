@@ -1,5 +1,5 @@
 import { S3Client, PutObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { slugify } from '../data/catalog-store';
 
 export const R2_SETTINGS_STORAGE_KEY = 'colorworld_r2_settings_v1';
@@ -356,9 +356,21 @@ export async function convertImageToWebpAndPdf(
   const page = pdfDoc.addPage([pageWidth, pageHeight]);
   page.drawImage(embeddedImage, {
     x: drawX,
-    y: drawY,
+    y: Math.max(drawY, 28),
     width: drawW,
     height: drawH,
+  });
+
+  const footerFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const footerText = 'clorzilla.com  |  Free Printable';
+  const footerSize = 8.5;
+  const footerWidth = footerFont.widthOfTextAtSize(footerText, footerSize);
+  page.drawText(footerText, {
+    x: (pageWidth - footerWidth) / 2,
+    y: 12,
+    size: footerSize,
+    font: footerFont,
+    color: rgb(0.4, 0.46, 0.54),
   });
 
   const pdfBytes = await pdfDoc.save();

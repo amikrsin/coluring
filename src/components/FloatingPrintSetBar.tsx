@@ -6,6 +6,7 @@ import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
 import { renderPdfPageToCanvas, renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 import { CombinedPdfPageInput, generateCombinedPdfBytes } from '../utils/pdf-generator';
+import { stampPdfBytesWithDomain } from '../utils/print-brand';
 
 interface FloatingPrintSetBarProps {
   sheets: ColoringSheet[];
@@ -66,11 +67,32 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
     setBuildingPdf(true);
 
     try {
-      // Single direct PDF sheet downloads directly without re-encoding
+      // Single direct PDF sheet: stamp clorzilla.com footer cleanly before download
       if (sheets.length === 1 && sheets[0].sourcePdfUrl) {
+        const fileName = `clorzilla-${sheets[0].id}-${paperSize}.pdf`;
+        try {
+          const res = await fetch(sheets[0].sourcePdfUrl, { mode: 'cors' });
+          if (res.ok) {
+            const brandedBytes = await stampPdfBytesWithDomain(await res.arrayBuffer());
+            const blob = new Blob([new Uint8Array(brandedBytes)], {
+              type: 'application/pdf',
+            });
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+            return;
+          }
+        } catch {
+          // Fall back to direct download if cross-origin fetch is blocked
+        }
         const link = document.createElement('a');
         link.href = sheets[0].sourcePdfUrl;
-        link.download = `clorzilla-${sheets[0].id}-${paperSize}.pdf`;
+        link.download = fileName;
         document.body.appendChild(link);
         link.click();
         link.remove();

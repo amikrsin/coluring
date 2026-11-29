@@ -36,6 +36,10 @@ import {
   scanlineFloodFill,
 } from '../utils/flood-fill';
 import { renderPdfPageToCanvas } from '../utils/pdf-canvas';
+import {
+  createBrandedCanvasImageDataUrl,
+  downloadBrandedPdf,
+} from '../utils/print-brand';
 import { AdSlot } from './AdSlot';
 
 type ToolMode =
@@ -778,7 +782,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     if (!canvas) return;
     const link = document.createElement('a');
     link.download = `clorzilla-${sheet.id}-colored.jpg`;
-    link.href = canvas.toDataURL('image/jpeg', 0.94);
+    link.href = createBrandedCanvasImageDataUrl(canvas, 'image/jpeg', 0.94);
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -787,7 +791,12 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const handlePrintColored = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = createBrandedCanvasImageDataUrl(canvas, 'image/png');
+    const safeTitle = title
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
@@ -804,7 +813,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       <!doctype html>
       <html>
         <head>
-          <title>${title}</title>
+          <title>${safeTitle} - clorzilla.com</title>
           <style>
             @page { size: ${paperSize === 'a4' ? 'A4' : 'letter'}; margin: 10mm; }
             body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
@@ -993,6 +1002,13 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             <a
               href={sheet.pdfUrls[paperSize]}
               download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
+              onClick={(e) => {
+                e.preventDefault();
+                void downloadBrandedPdf(
+                  sheet.pdfUrls[paperSize],
+                  `clorzilla-${sheet.id}-${paperSize}.pdf`
+                );
+              }}
               className="hidden md:inline-flex h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
@@ -1694,7 +1710,14 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                     <a
                       href={sheet.pdfUrls[paperSize]}
                       download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
-                      onClick={() => setOpenFlyout(null)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setOpenFlyout(null);
+                        void downloadBrandedPdf(
+                          sheet.pdfUrls[paperSize],
+                          `clorzilla-${sheet.id}-${paperSize}.pdf`
+                        );
+                      }}
                       className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5"
                     >
                       <FileDown className="w-4 h-4 text-[#0F1E36] dark:text-slate-200" />
