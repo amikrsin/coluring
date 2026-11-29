@@ -11,18 +11,15 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/cdn/*"]
 
-# IMPORTANT: Cloudflare Git deploys (wrangler deploy) treat wrangler.toml as the source of truth
-# and remove Dashboard-only R2/D1 bindings that are not listed here.
-# Uncomment both blocks below and fill in your real R2 bucket_name and D1 database_name/database_id:
+# Cloudflare R2 and D1 bindings (kept automatically across every Git deploy)
+[[r2_buckets]]
+binding = "COLORING_BUCKET"
+bucket_name = "colorworld-assets"
 
-# [[r2_buckets]]
-# binding = "COLORING_BUCKET"
-# bucket_name = "YOUR_R2_BUCKET_NAME"
-
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "YOUR_D1_DATABASE_NAME"
-# database_id = "YOUR_D1_DATABASE_ID"
+[[d1_databases]]
+binding = "DB"
+database_name = "colorworld-db"
+database_id = "37f3a8b1-f3e6-4487-9aad-bcb1680fb203"
 
 # [[kv_namespaces]]
 # binding = "COLORING_KV"

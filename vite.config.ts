@@ -3,9 +3,19 @@ import react from '@vitejs/plugin-react';
 import {VitePWA} from 'vite-plugin-pwa';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+function normalizeAdSenseClient(raw?: string): string | null {
+  const trimmed = (raw || '').trim();
+  if (/^ca-pub-\d{10,20}$/.test(trimmed)) return trimmed;
+  if (/^pub-\d{10,20}$/.test(trimmed)) return `ca-${trimmed}`;
+  return null;
+}
+
+export default defineConfig(({mode}) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const adsenseClient = normalizeAdSenseClient(env.VITE_ADSENSE_CLIENT);
+
   return {
     plugins: [
       react(),
@@ -54,7 +64,13 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//, /^\/cdn\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/cdn\//,
+            /^\/sitemap\.xml$/,
+            /^\/robots\.txt$/,
+            /^\/ads\.txt$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -121,6 +137,44 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'clorzilla-adsense-head-and-ads-txt',
+        transformIndexHtml() {
+          if (!adsenseClient) return [];
+          return [
+            {
+              tag: 'meta',
+              attrs: {
+                name: 'google-adsense-account',
+                content: adsenseClient,
+              },
+              injectTo: 'head',
+            },
+            {
+              tag: 'script',
+              attrs: {
+                async: true,
+                src: `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${adsenseClient}`,
+                crossorigin: 'anonymous',
+                'data-clorzilla-adsense': 'true',
+              },
+              injectTo: 'head',
+            },
+          ];
+        },
+        closeBundle(error?: Error): void {
+          if (error || !adsenseClient) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            const pubId = adsenseClient.replace(/^ca-/, '');
+            fs.writeFileSync(
+              path.join(distDir, 'ads.txt'),
+              `google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`,
+              'utf-8'
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

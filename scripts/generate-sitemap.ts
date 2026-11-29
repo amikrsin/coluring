@@ -13,7 +13,7 @@ interface CatalogDoc {
   sheets: CatalogSheetEntry[];
 }
 
-const ORIGIN = (process.env.SITE_ORIGIN || 'https://clorzilla.pages.dev').replace(/\/$/, '');
+const ORIGIN = (process.env.SITE_ORIGIN || 'https://clorzilla.com').replace(/\/$/, '');
 const TODAY = new Date().toISOString().split('T')[0];
 
 function slugify(input: string): string {
