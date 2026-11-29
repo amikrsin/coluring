@@ -25,7 +25,6 @@ export function saveCookieConsent(status: 'accepted' | 'essential'): void {
 
 interface CookieConsentBannerProps {
   visible: boolean;
-  hasFloatingPrintBar: boolean;
   onAcceptAll: () => void;
   onEssentialOnly: () => void;
   onOpenPrivacyPolicy: () => void;
@@ -33,7 +32,6 @@ interface CookieConsentBannerProps {
 
 export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   visible,
-  hasFloatingPrintBar,
   onAcceptAll,
   onEssentialOnly,
   onOpenPrivacyPolicy,
@@ -44,16 +42,14 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
     <div
       role="region"
       aria-label="Cookie consent"
-      className={`no-print fixed inset-x-0 z-30 px-3 sm:px-6 transition-all ${
-        hasFloatingPrintBar ? 'bottom-20 sm:bottom-24' : 'bottom-3 sm:bottom-4'
-      }`}
+      className="pointer-events-auto w-full max-w-[1040px] mx-auto"
     >
-      <div className="max-w-[1040px] mx-auto rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
+      <div className="rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
           <span className="w-8 h-8 rounded-lg bg-[#0F1E36] text-[#FFB703] flex items-center justify-center shrink-0 mt-0.5">
             <Cookie className="w-4 h-4" />
           </span>
-          <p className="text-xs sm:text-[13px] text-[#334155] dark:text-slate-300 leading-relaxed">
+          <p className="text-xs sm:text-[13px] text-[#334155] dark:text-slate-300 leading-relaxed min-w-0">
             Clorzilla stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our{' '}
             <button
               type="button"
@@ -66,7 +62,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 justify-end">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
           <button
             type="button"
             onClick={onEssentialOnly}

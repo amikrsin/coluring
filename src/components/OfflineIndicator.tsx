@@ -4,17 +4,21 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
+  const isStrictlyOffline =
+    !isOnline && typeof navigator !== 'undefined' && navigator.onLine === false;
 
-  if (isOnline) return null;
+  if (!isStrictlyOffline) return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed top-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl bg-[#0F1E36] text-white border border-[#FFB703]/50 px-3.5 py-2 text-xs font-bold shadow-xl whitespace-nowrap"
+      className="no-print w-full bg-[#0F1E36] text-white border-b border-[#FFB703]/40 px-4 py-2 text-xs font-bold"
     >
-      <WifiOff className="w-4 h-4 text-[#FFB703] shrink-0" />
-      <span>Offline Mode — Cached coloring pages are ready</span>
+      <div className="max-w-[1280px] mx-auto flex items-center justify-center gap-2 text-center flex-wrap">
+        <WifiOff className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
+        <span>Offline Mode — Cached coloring pages are ready</span>
+      </div>
     </div>
   );
 };

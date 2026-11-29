@@ -30,6 +30,63 @@ import {
   getText,
 } from '../i18n/translations';
 import { PWAInstallButton } from './PWAInstallButton';
+import { getLineArtDataUri } from '../data/line-art';
+
+const SearchThumb: React.FC<{ sheet?: ColoringSheet; alt: string }> = ({ sheet, alt }) => {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const fallbackUri = sheet ? getLineArtDataUri(sheet.id) : '';
+  const src = sheet
+    ? sheet.thumbnailUrl &&
+      !sheet.thumbnailUrl.startsWith('/cdn/thumbs/') &&
+      !sheet.thumbnailUrl.toLowerCase().endsWith('.pdf')
+      ? sheet.thumbnailUrl
+      : sheet.sourcePdfUrl
+      ? fallbackUri
+      : sheet.thumbnailUrl || fallbackUri
+    : '';
+
+  useEffect(() => {
+    if (!src) {
+      setLoaded(false);
+      return;
+    }
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
+
+  return (
+    <span className="relative w-8 h-10 rounded-md bg-white border border-[#E2E8F0] dark:border-slate-700 p-0.5 flex items-center justify-center overflow-hidden shrink-0">
+      {(!src || !loaded) && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0.5 rounded bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+        />
+      )}
+      {src && (
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
+          onError={(e) => {
+            const img = e.currentTarget;
+            if (fallbackUri && img.src !== fallbackUri) img.src = fallbackUri;
+            setLoaded(true);
+          }}
+          className={`relative w-full h-full object-contain transition-opacity duration-200 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      )}
+    </span>
+  );
+};
 
 interface HeaderProps {
   locale: Locale;
@@ -91,9 +148,25 @@ export const Header: React.FC<HeaderProps> = ({
         setSearchFocused(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        setSearchFocused(false);
+        setMobileMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setOpenMenu(null);
+  }, [activeRoute]);
 
   const searchResults = searchQuery.trim().length > 0
     ? {
@@ -163,12 +236,12 @@ export const Header: React.FC<HeaderProps> = ({
         ref={topHeaderRef}
         className="no-print sticky top-0 z-40 h-16 bg-[#0F1E36] text-white border-b border-white/10 shadow-sm"
       >
-        <div className="max-w-[1280px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-5">
+        <div className="max-w-[1280px] mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Brand Wordmark */}
           <button
             type="button"
             onClick={() => onNavigate(`/${locale}/`)}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB703] rounded-lg"
+            className="flex items-center gap-2 sm:gap-2.5 text-left whitespace-nowrap shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB703] rounded-lg"
           >
             <span className="w-8 h-8 rounded-lg bg-[#E63946] flex items-center justify-center shadow-sm shrink-0">
               <Palette className="w-5 h-5 text-white" strokeWidth={2.4} />
@@ -181,7 +254,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Live Header Search Bar */}
           <form
             onSubmit={handleSearchSubmit}
-            className="relative flex-1 max-w-md hidden md:block"
+            className="relative flex-1 min-w-0 max-w-md hidden md:block"
           >
             <div className="relative flex items-center">
               <input
@@ -225,10 +298,16 @@ export const Header: React.FC<HeaderProps> = ({
                               setSearchQuery('');
                               onNavigate(`/${locale}/coloring-pages/${pack.slug}`);
                             }}
-                            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between text-left transition-colors cursor-pointer"
+                            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
                           >
-                            <span className="text-sm font-semibold truncate">
-                              {getText(pack.title, locale)}
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <SearchThumb
+                                sheet={pack.sheets[0]}
+                                alt={getText(pack.title, locale)}
+                              />
+                              <span className="text-sm font-semibold truncate">
+                                {getText(pack.title, locale)}
+                              </span>
                             </span>
                             <span className="text-xs text-[#64748B] dark:text-slate-400 shrink-0 ml-2 tabular-nums">
                               {pack.sheets.length} {pack.sheets.length === 1 ? t.card.page : t.card.pages}
@@ -251,10 +330,16 @@ export const Header: React.FC<HeaderProps> = ({
                               setSearchQuery('');
                               onNavigate(`/page/${sheet.id}`);
                             }}
-                            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between text-left transition-colors cursor-pointer"
+                            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
                           >
-                            <span className="text-sm font-medium truncate">
-                              {getText(sheet.title, locale)}
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <SearchThumb
+                                sheet={sheet}
+                                alt={getText(sheet.title, locale)}
+                              />
+                              <span className="text-sm font-medium truncate">
+                                {getText(sheet.title, locale)}
+                              </span>
                             </span>
                             <span className="text-xs font-bold text-[#E63946] shrink-0 ml-2">
                               View &amp; PDF
@@ -270,15 +355,15 @@ export const Header: React.FC<HeaderProps> = ({
           </form>
 
           {/* Right Utility Controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* In-App PWA Install Prompt */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* In-App PWA Install Prompt (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
             <PWAInstallButton variant="header" />
 
-            {/* A4 / US Letter Toggle */}
+            {/* A4 / US Letter Toggle (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
             <div
               role="group"
               aria-label={t.pack.paperFormat}
-              className="hidden sm:flex items-center bg-white/10 rounded-full p-0.5 border border-white/15"
+              className="hidden lg:flex items-center bg-white/10 rounded-full p-0.5 border border-white/15 shrink-0"
             >
               <button
                 type="button"
@@ -305,16 +390,17 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Language Switcher */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'lang' ? null : 'lang')}
                 aria-label="Language"
-                className="h-9 px-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center gap-1.5 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
+                aria-expanded={openMenu === 'lang'}
+                className="h-9 px-2 sm:px-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center gap-1 sm:gap-1.5 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Globe className="w-3.5 h-3.5 text-[#FFB703]" />
+                <Globe className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
                 <span>{locale.toUpperCase()}</span>
-                <ChevronDown className="w-3 h-3 opacity-80" />
+                <ChevronDown className="w-3 h-3 opacity-80 shrink-0" />
               </button>
 
               {openMenu === 'lang' && (
@@ -353,12 +439,13 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* Mobile Nav Drawer Trigger */}
+            {/* Mobile / Tablet Nav Drawer Trigger */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle Menu"
-              className="lg:hidden w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -598,84 +685,132 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </nav>
 
-      {/* Mobile Collapsible Drawer */}
+      {/* Mobile & Tablet Collapsible Drawer (< 1024px) anchored below sticky header */}
       {mobileMenuOpen && (
-        <div
-          ref={mobileDrawerRef}
-          className="no-print lg:hidden bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-4 py-4 space-y-4 shadow-lg"
-        >
-          <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.nav.searchPlaceholder}
-              className="w-full h-10 pl-4 pr-11 rounded-full bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-sm text-[#1E293B] dark:text-slate-100"
-            />
-            <button
-              type="submit"
-              aria-label={t.hero.searchButton}
-              className="absolute right-1.5 w-7 h-7 rounded-full bg-[#E63946] text-white flex items-center justify-center"
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="no-print lg:hidden fixed inset-0 top-16 z-30 bg-[#0F1E36]/40 backdrop-blur-[1px]"
+          />
+          <div
+            ref={mobileDrawerRef}
+            className="no-print lg:hidden fixed inset-x-0 top-16 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-4 sm:px-6 py-4 space-y-4 shadow-2xl"
+          >
+            <form
+              onSubmit={(e) => {
+                handleSearchSubmit(e);
+                setMobileMenuOpen(false);
+              }}
+              className="relative flex items-center md:hidden"
             >
-              <Search className="w-3.5 h-3.5" />
-            </button>
-          </form>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.nav.searchPlaceholder}
+                aria-label={t.nav.searchPlaceholder}
+                className="w-full h-10 pl-4 pr-11 rounded-full bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-sm text-[#1E293B] dark:text-slate-100"
+              />
+              <button
+                type="submit"
+                aria-label={t.hero.searchButton}
+                className="absolute right-1.5 w-7 h-7 rounded-full bg-[#E63946] text-white flex items-center justify-center cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+              </button>
+            </form>
 
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#64748B] dark:text-slate-400">
-              {t.pack.paperFormat}
-            </span>
-            <div className="flex items-center bg-[#FAF8F5] dark:bg-slate-800 rounded-full p-0.5 border border-[#E2E8F0] dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => onChangePaperSize('a4')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  paperSize === 'a4' ? 'bg-[#2A9D8F] text-white' : 'text-[#64748B] dark:text-slate-300'
-                }`}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-[#64748B] dark:text-slate-400">
+                {t.pack.paperFormat}
+              </span>
+              <div
+                role="group"
+                aria-label={t.pack.paperFormat}
+                className="flex items-center bg-[#FAF8F5] dark:bg-slate-800 rounded-full p-0.5 border border-[#E2E8F0] dark:border-slate-700 shrink-0"
               >
-                A4
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePaperSize('letter')}
-                className={`px-3 py-1 text-xs font-bold rounded-full ${
-                  paperSize === 'letter' ? 'bg-[#2A9D8F] text-white' : 'text-[#64748B] dark:text-slate-300'
-                }`}
-              >
-                US Letter
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onChangePaperSize('a4')}
+                  className={`px-3 py-1 text-xs font-bold rounded-full cursor-pointer whitespace-nowrap ${
+                    paperSize === 'a4'
+                      ? 'bg-[#2A9D8F] text-white'
+                      : 'text-[#64748B] dark:text-slate-300'
+                  }`}
+                >
+                  A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangePaperSize('letter')}
+                  className={`px-3 py-1 text-xs font-bold rounded-full cursor-pointer whitespace-nowrap ${
+                    paperSize === 'letter'
+                      ? 'bg-[#2A9D8F] text-white'
+                      : 'text-[#64748B] dark:text-slate-300'
+                  }`}
+                >
+                  US Letter
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {[
+                { label: t.nav.top, path: `/${locale}/top`, show: true },
+                { label: t.nav.trending, path: `/${locale}/trending`, show: true },
+                { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
+                { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
+                { label: t.nav.calendars, path: `/${locale}/category/calendars`, show: hasCalendars },
+                { label: t.nav.forTeachers, path: `/${locale}/category/teachers`, show: hasTeachers },
+              ]
+                .filter((item) => item.show)
+                .map((item) => (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate(item.path);
+                    }}
+                    className="min-w-0 px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-sm font-bold text-[#1E293B] dark:text-slate-100 text-left truncate cursor-pointer transition-colors"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+            </div>
+
+            {megaCategories.length > 0 && (
+              <div className="pt-1 border-t border-[#E2E8F0] dark:border-slate-800">
+                <div className="text-xs font-bold text-[#64748B] dark:text-slate-400 mb-2">
+                  {t.sections.browseByTheme}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {megaCategories.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onNavigate(`/${locale}/category/${item.id}`);
+                      }}
+                      className="min-w-0 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] text-xs font-bold text-[#1E293B] dark:text-slate-200 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    >
+                      <span className="truncate">{item.label}</span>
+                      <span className="text-[#64748B] dark:text-slate-400 tabular-nums shrink-0">
+                        {item.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1">
+              <PWAInstallButton variant="mobile-menu" />
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { label: t.nav.top, path: `/${locale}/top`, show: true },
-              { label: t.nav.trending, path: `/${locale}/trending`, show: true },
-              { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
-              { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
-              { label: t.nav.calendars, path: `/${locale}/category/calendars`, show: hasCalendars },
-              { label: t.nav.forTeachers, path: `/${locale}/category/teachers`, show: hasTeachers },
-            ]
-              .filter((item) => item.show)
-              .map((item) => (
-                <button
-                  key={item.path}
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onNavigate(item.path);
-                  }}
-                  className="px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 text-sm font-bold text-[#1E293B] dark:text-slate-100 text-left"
-                >
-                  {item.label}
-                </button>
-              ))}
-          </div>
-
-          <div className="pt-1">
-            <PWAInstallButton variant="mobile-menu" />
-          </div>
-        </div>
+        </>
       )}
     </>
   );

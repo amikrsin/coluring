@@ -35,7 +35,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         <button
           type="button"
           onClick={handleClick}
-          className="h-9 px-3 rounded-full bg-[#FFB703] hover:bg-[#F2A900] text-[#0F1E36] text-xs font-extrabold flex items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+          className="hidden lg:inline-flex h-9 px-3 rounded-full bg-[#FFB703] hover:bg-[#F2A900] text-[#0F1E36] text-xs font-extrabold items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" strokeWidth={2.6} />
           <span>Install App</span>

@@ -150,7 +150,7 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
   return (
     <AnimatePresence>
       {sheets.length > 0 && (
-        <div className="no-print fixed bottom-4 sm:bottom-6 inset-x-0 z-40 flex justify-center px-3 pointer-events-none">
+        <div className="w-full flex justify-center pointer-events-none">
           <motion.div
             key="floating-print-bar"
             initial={{ opacity: 0, y: 90, scale: 0.9 }}
@@ -165,7 +165,7 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
               y: { duration: 0.78, times: [0, 0.42, 0.66, 0.84, 1], ease: 'easeOut' },
               scale: { duration: 0.78, times: [0, 0.42, 0.66, 0.84, 1], ease: 'easeOut' },
             }}
-            className="pointer-events-auto w-full max-w-[420px] sm:w-auto sm:max-w-full bg-[#0F1E36] text-white rounded-[22px] p-2.5 pl-3.5 pr-2.5 shadow-[0_18px_40px_-8px_rgba(15,30,54,0.55)] border border-white/12 flex items-center justify-between gap-3 sm:gap-7"
+            className="pointer-events-auto w-full max-w-[420px] sm:w-auto sm:max-w-full bg-[#0F1E36] text-white rounded-[22px] p-2.5 pl-3.5 pr-2.5 shadow-[0_18px_40px_-8px_rgba(15,30,54,0.55)] border border-white/12 flex items-center justify-between gap-3 sm:gap-7 min-w-0"
           >
             {/* Left: Mini Stacked Page Thumbnail + Count + Clear */}
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">

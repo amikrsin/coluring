@@ -813,19 +813,19 @@ export const SEED_PACKS: ColoringPack[] = [
       pl: 'Dla Nauczycieli: Nagrody i Klasa',
     },
     subtitle: {
-      en: 'Star student awards, school supply sheets & zero-prep classroom sets',
+      en: 'Star student award certificate & printable classroom supply coloring sheet',
     },
     seoIntro: {
-      en: 'Free classroom-ready printables licensed for unlimited teacher photocopying. Includes Star Student awards, literacy worksheets, and undated planners in both A4 and US Letter.',
+      en: 'Free classroom-ready printable licensed for unlimited teacher photocopying. Features a Star Student award certificate with school supplies formatted in crisp 300 DPI for both A4 and US Letter.',
     },
     category: 'teachers',
-    tags: ['teachers', 'classroom', 'school', 'award', 'worksheets'],
+    tags: ['teachers', 'classroom', 'school', 'award'],
     views: 21450,
     upvotes: 760,
     downvotes: 8,
     weeklyGrowthPct: 144,
     createdAt: '2026-11-25',
-    sheetIds: ['teacher-classroom', 'worksheet-matching-trace', 'worksheet-alphabet', 'calendar-monthly'],
+    sheetIds: ['teacher-classroom'],
   },
   {
     slug: 'spring-easter-fun',

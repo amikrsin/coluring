@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Locale, PackWithSheets } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -24,6 +24,8 @@ export const PackCard: React.FC<PackCardProps> = ({
   const leadSheet = pack.sheets[0];
   const fallbackUri = leadSheet ? getLineArtDataUri(leadSheet.id) : '';
   const [pdfThumb, setPdfThumb] = useState<string | null>(null);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!leadSheet?.sourcePdfUrl) {
@@ -45,6 +47,18 @@ export const PackCard: React.FC<PackCardProps> = ({
     ? pdfThumb || ''
     : leadSheet?.thumbnailUrl || '';
 
+  useEffect(() => {
+    if (!previewSrc) {
+      setImgLoaded(false);
+      return;
+    }
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [previewSrc, pack.slug]);
+
   return (
     <article
       onClick={() => onOpenPack(pack.slug)}
@@ -59,21 +73,32 @@ export const PackCard: React.FC<PackCardProps> = ({
       className="group relative bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col paper-card-shadow transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
     >
       {/* Artwork Preview Frame */}
-      <div className="relative w-full aspect-[4/3] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-3 flex items-center justify-center overflow-hidden">
+      <div className="relative w-full aspect-[4/3] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 flex items-center justify-center overflow-hidden">
+        {(!leadSheet || !previewSrc || !imgLoaded) && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+          />
+        )}
         {leadSheet && previewSrc ? (
           <img
+            ref={imgRef}
             src={previewSrc}
             alt={title}
             loading="lazy"
             referrerPolicy="no-referrer"
+            onLoad={() => setImgLoaded(true)}
             onError={(e) => {
               const img = e.currentTarget;
               if (!leadSheet.sourcePdfUrl && img.src !== fallbackUri) img.src = fallbackUri;
+              setImgLoaded(true);
             }}
-            className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.04]"
+            className={`relative w-full h-full object-contain transition-all duration-200 group-hover:scale-[1.04] ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
         ) : (
-          <div className="text-xs font-semibold text-[#64748B]">Loading preview...</div>
+          <span className="sr-only">Loading preview...</span>
         )}
       </div>
 

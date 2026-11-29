@@ -117,7 +117,7 @@ export interface TranslationDictionary {
 
 const EN: TranslationDictionary = {
   nav: {
-    top: 'Top 100',
+    top: 'Top Picks',
     trending: 'Trending',
     coloringPages: 'Coloring Pages',
     holidays: 'Holidays',
@@ -130,7 +130,7 @@ const EN: TranslationDictionary = {
   hero: {
     title: 'Free Printable Coloring Pages for Kids, Parents & Teachers',
     subtitle: 'Instant A4 & US Letter vector PDFs and an interactive Color Online studio — no account, no watermark, ready in one click.',
-    searchPlaceholder: 'Search 100+ free coloring packs, holidays, worksheets...',
+    searchPlaceholder: 'Search free printable coloring pages, holidays, worksheets...',
     searchButton: 'Search',
     popularLabel: 'Popular:',
     freeNote: '100% Free · Instant PDF · A4 & US Letter',
@@ -141,7 +141,7 @@ const EN: TranslationDictionary = {
     trendingSub: 'Fastest-rising printable collections across classrooms and homes.',
     newColoringPages: 'New Coloring Pages',
     newSub: 'Fresh crisp line-art sheets ready to print or paint online.',
-    top100: 'Top 100 Most Popular',
+    top100: 'Most Popular Coloring Pages',
     top100Sub: 'Community-voted favorites ranked by downloads and upvotes.',
     browseByTheme: 'Browse by Theme',
     browseByThemeSub: 'Explore curated collections for every age group and lesson plan.',
@@ -235,7 +235,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   es: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Populares',
       trending: 'Tendencias',
       coloringPages: 'Dibujos',
       holidays: 'Festivos',
@@ -248,7 +248,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
     hero: {
       title: 'Dibujos para Colorear Gratis para Imprimir y Pintar Online',
       subtitle: 'PDFs vectoriales en A4 y Carta US al instante o pinta en nuestro lienzo interactivo — sin registro ni marcas de agua.',
-      searchPlaceholder: 'Busca más de 100 paquetes de dibujos, fichas y festivos...',
+      searchPlaceholder: 'Busca dibujos para colorear, fichas y festivos gratis...',
       searchButton: 'Buscar',
       popularLabel: 'Populares:',
       freeNote: '100% Gratis · PDF Instantáneo · A4 y Carta US',
@@ -259,7 +259,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'Las colecciones imprimibles que más crecen esta semana.',
       newColoringPages: 'Nuevos Dibujos para Colorear',
       newSub: 'Láminas recién publicadas listas para imprimir o colorear online.',
-      top100: 'Top 100 Más Populares',
+      top100: 'Dibujos Más Populares',
       top100Sub: 'Los favoritos votados por familias y docentes.',
       browseByTheme: 'Explorar por Tema',
       browseByThemeSub: 'Descubre colecciones organizadas por edad y temática.',
@@ -325,7 +325,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   fr: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Populaires',
       trending: 'Tendances',
       coloringPages: 'Coloriages',
       holidays: 'Fêtes',
@@ -349,7 +349,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'Les collections les plus téléchargées cette semaine.',
       newColoringPages: 'Nouveaux Coloriages',
       newSub: 'Nouvelles planches prêtes à imprimer ou colorier en ligne.',
-      top100: 'Top 100 des Plus Populaires',
+      top100: 'Coloriages les Plus Populaires',
       top100Sub: 'Classés par votes des parents et enseignants.',
       browseByTheme: 'Parcourir par Thème',
       browseByThemeSub: 'Des dossiers classés pour chaque âge et projet.',
@@ -403,7 +403,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   de: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Beliebt',
       trending: 'Trends',
       coloringPages: 'Ausmalbilder',
       holidays: 'Feiertage',
@@ -427,7 +427,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'Die am schnellsten wachsenden Malvorlagen dieser Woche.',
       newColoringPages: 'Neue Ausmalbilder',
       newSub: 'Frische Vorlagen zum Ausdrucken oder Online-Ausmalen.',
-      top100: 'Top 100 Beliebteste',
+      top100: 'Beliebteste Ausmalbilder',
       top100Sub: 'Von Eltern und Lehrkräften am besten bewertet.',
       browseByTheme: 'Nach Thema entdecken',
       browseByThemeSub: 'Kuratiert für jedes Alter und den Unterricht.',
@@ -481,7 +481,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   pt: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Populares',
       trending: 'Em Alta',
       coloringPages: 'Desenhos',
       holidays: 'Feriados',
@@ -505,7 +505,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'As coleções mais procuradas por famílias e escolas.',
       newColoringPages: 'Novos Desenhos',
       newSub: 'Folhas recém-criadas para imprimir ou colorir online.',
-      top100: 'Top 100 Mais Populares',
+      top100: 'Desenhos Mais Populares',
       top100Sub: 'Favoritos classificados por votos e downloads.',
       browseByTheme: 'Explorar por Tema',
       browseByThemeSub: 'Coleções selecionadas para todas as idades.',
@@ -541,7 +541,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   it: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Più Popolari',
       trending: 'Di Tendenza',
       coloringPages: 'Disegni',
       holidays: 'Festività',
@@ -565,7 +565,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'Le raccolte più amate questa settimana.',
       newColoringPages: 'Nuovi Disegni da Colorare',
       newSub: 'Nuove tavole pronte per la stampa o il colore online.',
-      top100: 'Top 100 Più Popolari',
+      top100: 'Disegni Più Popolari',
       top100Sub: 'I preferiti votati da genitori e insegnanti.',
       browseByTheme: 'Esplora per Tema',
       browseByThemeSub: 'Raccolte curate per ogni età.',
@@ -601,7 +601,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   nl: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Populair',
       trending: 'Trending',
       coloringPages: 'Kleurplaten',
       holidays: 'Feestdagen',
@@ -625,7 +625,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'De snelst groeiende kleurplaten van deze week.',
       newColoringPages: 'Nieuwe Kleurplaten',
       newSub: 'Verse kleurplaten klaar om te printen of online te kleuren.',
-      top100: 'Top 100 Meest Populair',
+      top100: 'Meest Populaire Kleurplaten',
       top100Sub: 'Favorieten gekozen door ouders en leerkrachten.',
       browseByTheme: 'Blader op Thema',
       browseByThemeSub: 'Collecties voor elke leeftijd en klas.',
@@ -661,7 +661,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
   pl: {
     ...EN,
     nav: {
-      top: 'Top 100',
+      top: 'Popularne',
       trending: 'Trendy',
       coloringPages: 'Kolorowanki',
       holidays: 'Święta',
@@ -685,7 +685,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       trendingSub: 'Najszybciej zyskujące popularność zestawy do druku.',
       newColoringPages: 'Nowe Kolorowanki',
       newSub: 'Świeże arkusze gotowe do wydruku lub kolorowania online.',
-      top100: 'Top 100 Najpopularniejszych',
+      top100: 'Najpopularniejsze Kolorowanki',
       top100Sub: 'Ulubione wzory wybrane przez rodziców i nauczycieli.',
       browseByTheme: 'Przeglądaj według tematu',
       browseByThemeSub: 'Starannie dobrane kolekcje dla każdego wieku.',

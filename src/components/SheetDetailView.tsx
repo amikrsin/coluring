@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   Download,
@@ -60,6 +60,8 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const description = getText(sheet.description, locale);
   const fallbackArtUri = getLineArtDataUri(sheet.id);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const previewImgRef = useRef<HTMLImageElement | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -97,6 +99,22 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const previewSrc = needsPdfPreview
     ? pdfPreviewUrl || ''
     : dedicatedPreviewUrl || sheet.lineArtUrl || sheet.thumbnailUrl || fallbackArtUri;
+
+  useEffect(() => {
+    if (!previewSrc) {
+      setImgLoaded(false);
+      return;
+    }
+    if (
+      previewImgRef.current &&
+      previewImgRef.current.complete &&
+      previewImgRef.current.naturalWidth > 0
+    ) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [previewSrc, sheet.id]);
 
   const difficultyLabel =
     sheet.difficulty === 'easy'
@@ -241,23 +259,34 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start print:block">
         {/* Left Column (7 cols): Large High-Contrast Printable Coloring Sheet Frame */}
         <div className="lg:col-span-7 print-sheet-frame">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-4 sm:p-6 paper-card-shadow print:border-0 print:shadow-none print:p-0 print:bg-white print:rounded-none">
-            <div className="w-full aspect-[8.5/11] bg-white rounded-xl border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-4 sm:p-6 flex items-center justify-center overflow-hidden print:border-0 print:rounded-none print:p-0 print:aspect-auto print:h-auto">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-2.5 sm:p-3.5 paper-card-shadow print:border-0 print:shadow-none print:p-0 print:bg-white print:rounded-none">
+            <div className="relative w-full aspect-[4/5] bg-white rounded-xl border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 sm:p-2.5 flex items-center justify-center overflow-hidden print:border-0 print:rounded-none print:p-0 print:aspect-auto print:h-auto">
+              {(!previewSrc || !imgLoaded) && (
+                <div
+                  aria-hidden="true"
+                  className="no-print absolute inset-2 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+                />
+              )}
               {previewSrc ? (
                 <img
+                  ref={previewImgRef}
                   src={previewSrc}
                   alt={`${title} – Free Printable Coloring Page`}
                   referrerPolicy="no-referrer"
+                  onLoad={() => setImgLoaded(true)}
                   onError={(e) => {
                     const img = e.currentTarget;
                     if (!sheet.sourcePdfUrl && img.src !== fallbackArtUri) {
                       img.src = fallbackArtUri;
                     }
+                    setImgLoaded(true);
                   }}
-                  className="print-sheet-image w-full h-full object-contain"
+                  className={`print-sheet-image relative w-full h-full object-contain transition-opacity duration-200 ${
+                    imgLoaded ? 'opacity-100' : 'opacity-0'
+                  }`}
                 />
               ) : (
-                <div className="flex flex-col items-center gap-2 text-xs font-semibold text-[#64748B]">
+                <div className="relative z-10 flex flex-col items-center gap-2 text-xs font-semibold text-[#64748B]">
                   <Loader2 className="w-5 h-5 animate-spin text-[#2A9D8F]" />
                   <span>Preparing high-resolution preview...</span>
                 </div>
@@ -473,9 +502,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
       </section>
 
       {/* AdSense Banner Slot cleanly placed below the preview */}
-      <div className="no-print mt-8">
-        <AdSlot slotId="sheet-detail-below-preview" format="leaderboard" />
-      </div>
+      <AdSlot slotId="sheet-detail-below-preview" format="leaderboard" />
 
       {/* Related Coloring Pages Grid (8 Sheets prioritized by same sub-category) */}
       {relatedSheets.length > 0 && (

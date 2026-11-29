@@ -860,6 +860,7 @@ export default function App() {
   if (route.view === 'admin') {
     return (
       <>
+        <OfflineIndicator />
         <Suspense
           fallback={
             <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#0B1320] flex items-center justify-center text-sm font-bold text-[#64748B]">
@@ -886,7 +887,6 @@ export default function App() {
             onUploadFile={handleUploadCustomFile}
           />
         )}
-        <OfflineIndicator />
       </>
     );
   }
@@ -908,6 +908,9 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onOpenColorOnline={openColorOnline}
       />
+
+      {/* Non-overlapping Offline Connectivity Notice (strictly gated to navigator.onLine === false) */}
+      <OfflineIndicator />
 
       {/* VIEW 0: LEGAL & TRUST PAGES (/privacy-policy, /terms-of-use, /dmca, /about, /contact) */}
       {route.view === 'legal' && route.legalPage && (
@@ -978,7 +981,7 @@ export default function App() {
         />
       )}
 
-      {/* VIEW 2: TOP 100 PAGE */}
+      {/* VIEW 2: MOST POPULAR PAGE */}
       {route.view === 'top' && (
         <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
           <div className="mb-8">
@@ -1170,7 +1173,11 @@ export default function App() {
                   type="search"
                   value={heroSearch}
                   onChange={(e) => setHeroSearch(e.target.value)}
-                  placeholder={t.hero.searchPlaceholder}
+                  placeholder={
+                    locale === 'en'
+                      ? `Search ${catalog.sheets.length} free printable coloring pages, holidays, worksheets...`
+                      : t.hero.searchPlaceholder
+                  }
                   aria-label={t.hero.searchPlaceholder}
                   className="w-full h-13 sm:h-14 pl-6 pr-32 rounded-full bg-white dark:bg-slate-900 border-2 border-[#E2E8F0] dark:border-slate-700 focus:border-[#E63946] dark:focus:border-[#E63946] text-[#1E293B] dark:text-slate-100 placeholder:text-[#64748B] text-sm sm:text-base font-medium shadow-sm focus:outline-none transition-colors"
                 />
@@ -1328,7 +1335,7 @@ export default function App() {
 
           <AdSlot slotId="home-after-new" format="inline" />
 
-          {/* Section 3: Top 100 Most Popular */}
+          {/* Section 3: Most Popular Coloring Pages */}
           <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
@@ -1436,16 +1443,6 @@ export default function App() {
         />
       )}
 
-      {/* Floating Bottom Print Set Bar */}
-      <FloatingPrintSetBar
-        sheets={printSetSheets}
-        locale={locale}
-        t={t}
-        paperSize={paperSize}
-        onClearAll={() => setPrintSetIds([])}
-        onOpenDrawer={() => setPrintTrayOpen(true)}
-      />
-
       {/* Slide-Over Print Set Drawer */}
       <PrintSetDrawer
         open={printTrayOpen}
@@ -1460,23 +1457,30 @@ export default function App() {
         onColorOnline={openColorOnline}
       />
 
-      {/* Dismissible GDPR / US Cookie Consent Banner for AdSense Compliance */}
-      <CookieConsentBanner
-        visible={cookieBannerVisible}
-        hasFloatingPrintBar={printSetSheets.length > 0}
-        onAcceptAll={() => {
-          saveCookieConsent('accepted');
-          setCookieBannerVisible(false);
-        }}
-        onEssentialOnly={() => {
-          saveCookieConsent('essential');
-          setCookieBannerVisible(false);
-        }}
-        onOpenPrivacyPolicy={() => navigate('/privacy-policy')}
-      />
+      {/* Unified Bottom-Anchored Overlay Stack (Print Set Bar + Cookie Banner, zero collisions) */}
+      <div className="no-print fixed inset-x-0 bottom-0 z-30 pointer-events-none flex flex-col items-center gap-2.5 px-3 sm:px-6 pb-3 sm:pb-5">
+        <FloatingPrintSetBar
+          sheets={printSetSheets}
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          onClearAll={() => setPrintSetIds([])}
+          onOpenDrawer={() => setPrintTrayOpen(true)}
+        />
 
-      {/* Offline Connectivity Indicator */}
-      <OfflineIndicator />
+        <CookieConsentBanner
+          visible={cookieBannerVisible}
+          onAcceptAll={() => {
+            saveCookieConsent('accepted');
+            setCookieBannerVisible(false);
+          }}
+          onEssentialOnly={() => {
+            saveCookieConsent('essential');
+            setCookieBannerVisible(false);
+          }}
+          onOpenPrivacyPolicy={() => navigate('/privacy-policy')}
+        />
+      </div>
     </div>
   );
 }

@@ -41,6 +41,7 @@ import {
   downloadBrandedPdf,
 } from '../utils/print-brand';
 import { AdSlot } from './AdSlot';
+import { ADSENSE_CLIENT_ID, resolveAdUnitSlotId } from '../config/adsense';
 
 type ToolMode =
   | 'bucket'
@@ -1803,22 +1804,26 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         </button>
       </div>
 
-      {/* Desktop Right-Side Display Ads Rail (strictly separated from canvas pointer events) */}
-      <div
-        data-studio-ui="true"
-        className="no-print hidden lg:flex w-[320px] shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-l border-[#CBD5E1] dark:border-slate-800 p-4 flex-col items-center justify-center gap-4 overflow-y-auto"
-      >
-        <AdSlot slotId="color-online-sidebar" format="sidebar" />
-      </div>
+      {/* Desktop Right-Side Display Ads Rail (only rendered when live AdSense unit is active) */}
+      {Boolean(ADSENSE_CLIENT_ID && resolveAdUnitSlotId('color-online-sidebar')) && (
+        <div
+          data-studio-ui="true"
+          className="no-print hidden lg:flex w-[320px] shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-l border-[#CBD5E1] dark:border-slate-800 p-4 flex-col items-center justify-center gap-4 overflow-y-auto"
+        >
+          <AdSlot slotId="color-online-sidebar" format="sidebar" />
+        </div>
+      )}
       </div>
 
-      {/* Mobile & Tablet Bottom Display Ad Bar */}
-      <div
-        data-studio-ui="true"
-        className="no-print lg:hidden shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-t border-[#CBD5E1] dark:border-slate-800 px-3 py-2"
-      >
-        <AdSlot slotId="color-online-bottom" format="compact" />
-      </div>
+      {/* Mobile & Tablet Bottom Display Ad Bar (only rendered when live AdSense unit is active) */}
+      {Boolean(ADSENSE_CLIENT_ID && resolveAdUnitSlotId('color-online-bottom')) && (
+        <div
+          data-studio-ui="true"
+          className="no-print lg:hidden shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-t border-[#CBD5E1] dark:border-slate-800 px-3 py-2"
+        >
+          <AdSlot slotId="color-online-bottom" format="compact" />
+        </div>
+      )}
     </div>
   );
 };

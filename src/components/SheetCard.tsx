@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Paintbrush, Plus, Check } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -31,6 +31,8 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   const pageHref = `/page/${sheet.id}`;
   const fallbackArtUri = getLineArtDataUri(sheet.id);
   const [pdfThumb, setPdfThumb] = useState<string | null>(null);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const hasDedicatedImageThumb = Boolean(
     sheet.thumbnailUrl &&
@@ -58,6 +60,18 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   }, [needsPdfThumb, sheet.sourcePdfUrl]);
 
   const previewSrc = needsPdfThumb ? pdfThumb || '' : sheet.thumbnailUrl;
+
+  useEffect(() => {
+    if (!previewSrc) {
+      setImgLoaded(false);
+      return;
+    }
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [previewSrc, sheet.id]);
 
   const difficultyLabel =
     sheet.difficulty === 'easy'
@@ -115,22 +129,33 @@ export const SheetCard: React.FC<SheetCardProps> = ({
         href={pageHref}
         onClick={handleSheetLinkClick}
         aria-label={`View and download ${title}`}
-        className="w-full aspect-[4/5] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-3 flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
+        className="relative w-full aspect-[4/5] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
       >
+        {(!previewSrc || !imgLoaded) && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+          />
+        )}
         {previewSrc ? (
           <img
+            ref={imgRef}
             src={previewSrc}
             alt={title}
             loading="lazy"
             referrerPolicy="no-referrer"
+            onLoad={() => setImgLoaded(true)}
             onError={(e) => {
               const img = e.currentTarget;
               if (!sheet.sourcePdfUrl && img.src !== fallbackArtUri) img.src = fallbackArtUri;
+              setImgLoaded(true);
             }}
-            className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+            className={`relative w-full h-full object-contain transition-all duration-200 group-hover:scale-[1.03] ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
         ) : (
-          <div className="text-xs font-semibold text-[#64748B]">Rendering PDF preview...</div>
+          <span className="sr-only">Loading preview...</span>
         )}
       </a>
 
@@ -159,16 +184,16 @@ export const SheetCard: React.FC<SheetCardProps> = ({
           <a
             href={pageHref}
             onClick={handleSheetLinkClick}
-            className="h-10 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#FAF8F5] dark:bg-slate-800 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-w-0 h-10 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#FAF8F5] dark:bg-slate-800 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Download PDF</span>
+            <span className="truncate">Download PDF</span>
           </a>
 
           <button
             type="button"
             onClick={() => onColorOnline(sheet)}
-            className="h-10 px-2.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+            className="min-w-0 h-10 px-2.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Paintbrush className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{t.card.colorOnline}</span>

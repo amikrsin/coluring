@@ -65,56 +65,35 @@ export const AdSlot: React.FC<AdSlotProps> = ({ slotId, format = 'leaderboard' }
     ? 'horizontal'
     : 'auto';
 
+  if (!isAdSenseLive || !ADSENSE_CLIENT_ID || !unitSlotId) {
+    return null;
+  }
+
   return (
     <aside
       aria-label="Advertisement"
       data-ad-slot={slotId}
-      className={
+      className={`clorzilla-ad-slot no-print ${
         isSidebar || isCompact
-          ? 'no-print w-full'
-          : 'no-print max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 my-6'
-      }
+          ? 'w-full'
+          : 'max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 my-6'
+      }`}
     >
-      {isAdSenseLive && ADSENSE_CLIENT_ID && unitSlotId ? (
-        <div
-          className={`w-full rounded-xl overflow-hidden bg-[#F4F1EA]/40 dark:bg-slate-900/40 flex flex-col items-center justify-center ${minHeightClass}`}
-        >
-          <span className="text-[10px] font-semibold tracking-wide uppercase text-[#94A3B8] dark:text-slate-500 pt-1">
-            Advertisement
-          </span>
-          <ins
-            ref={insRef}
-            className={`adsbygoogle block w-full ${minHeightClass}`}
-            data-ad-client={ADSENSE_CLIENT_ID}
-            data-ad-slot={unitSlotId}
-            data-ad-format={adsenseFormat}
-            data-full-width-responsive="true"
-          />
-        </div>
-      ) : (
-        <div
-          className={`w-full rounded-xl border border-dashed border-[#CBD5E1] dark:border-slate-700/80 bg-[#F4F1EA]/70 dark:bg-slate-900/50 flex flex-col items-center justify-center text-center px-3 ${
-            isSidebar
-              ? 'min-h-[250px] py-6'
-              : isCompact
-              ? 'min-h-[56px] sm:min-h-[68px] py-2'
-              : format === 'leaderboard'
-              ? 'min-h-[90px] py-3'
-              : 'min-h-[110px] py-4'
-          }`}
-        >
-          <span className="text-[11px] font-semibold tracking-wide text-[#64748B] dark:text-slate-400">
-            Advertisement
-          </span>
-          <span className="text-xs text-[#94A3B8] dark:text-slate-500 mt-0.5">
-            {isSidebar
-              ? 'Responsive Display Ad (300×250 Medium Rectangle)'
-              : isCompact
-              ? 'Responsive Display Ad (728×90 / 320×50)'
-              : `Responsive Ad Slot (${format === 'leaderboard' ? '728×90 / 320×100' : '970×90 Native'}) · Non-intrusive placement`}
-          </span>
-        </div>
-      )}
+      <div
+        className={`w-full rounded-xl overflow-hidden bg-[#F4F1EA]/40 dark:bg-slate-900/40 flex flex-col items-center justify-center ${minHeightClass}`}
+      >
+        <span className="text-[10px] font-semibold tracking-wide uppercase text-[#94A3B8] dark:text-slate-500 pt-1">
+          Advertisement
+        </span>
+        <ins
+          ref={insRef}
+          className={`adsbygoogle block w-full ${minHeightClass}`}
+          data-ad-client={ADSENSE_CLIENT_ID}
+          data-ad-slot={unitSlotId}
+          data-ad-format={adsenseFormat}
+          data-full-width-responsive="true"
+        />
+      </div>
     </aside>
   );
 };

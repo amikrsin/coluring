@@ -101,7 +101,12 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
               <span>{t.categories[pack.category] || pack.category}</span>
               <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
               <span className="tabular-nums">
-                {pack.sheets.length} {t.pack.sheetsInPack}
+                {pack.sheets.length}{' '}
+                {pack.sheets.length === 1
+                  ? locale === 'en'
+                    ? 'printable sheet included'
+                    : t.card.page
+                  : t.pack.sheetsInPack}
               </span>
               <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
               <span className="text-[#475569] dark:text-slate-300">

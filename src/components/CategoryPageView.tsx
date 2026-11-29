@@ -357,8 +357,9 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                     <>
                       <Download className="w-4 h-4 shrink-0" />
                       <span className="tabular-nums">
-                        Download All {visibleSheets.length}{' '}
-                        {visibleSheets.length === 1 ? 'Page' : 'Pages'} as 1 PDF
+                        {visibleSheets.length === 1
+                          ? 'Download 1 Page as PDF'
+                          : `Download All ${visibleSheets.length} Pages as 1 PDF`}
                       </span>
                     </>
                   )}
@@ -377,14 +378,18 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                     <>
                       <Check className="w-4 h-4 text-[#2A9D8F] shrink-0" />
                       <span>
-                        All {visibleSheets.length} in Print Set
+                        {visibleSheets.length === 1
+                          ? 'Added to Print Set'
+                          : `All ${visibleSheets.length} in Print Set`}
                       </span>
                     </>
                   ) : (
                     <>
                       <Plus className="w-4 h-4 shrink-0" />
                       <span>
-                        {activeSubcategory || selectedDifficulty !== 'all'
+                        {visibleSheets.length === 1
+                          ? 'Add Page to Print Set'
+                          : activeSubcategory || selectedDifficulty !== 'all'
                           ? `Add All ${visibleSheets.length} to Print Set`
                           : 'Add Entire Category to Print Set'}
                       </span>
@@ -609,12 +614,20 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                       {sectionAllAdded ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-[#2A9D8F]" />
-                          <span>All {group.sheets.length} Added</span>
+                          <span>
+                            {group.sheets.length === 1
+                              ? 'Added to Print Set'
+                              : `All ${group.sheets.length} Added`}
+                          </span>
                         </>
                       ) : (
                         <>
                           <Plus className="w-3.5 h-3.5" />
-                          <span>Add All ({group.sheets.length})</span>
+                          <span>
+                            {group.sheets.length === 1
+                              ? 'Add to Print Set'
+                              : `Add All (${group.sheets.length})`}
+                          </span>
                         </>
                       )}
                     </button>

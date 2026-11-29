@@ -37,7 +37,7 @@ export const HolidayStrip: React.FC<HolidayStripProps> = ({
           <span>{t.sections.comingUp}</span>
         </div>
 
-        <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-thin pb-0.5 flex-1">
+        <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-thin pb-0.5 flex-1 min-w-0">
           {computedItems.map((item, idx) => (
             <button
               key={item.id}

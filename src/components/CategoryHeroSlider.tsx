@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Paintbrush, Eye } from 'lucide-react';
 import { ColoringSheet, Locale } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -28,18 +28,22 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
   const slides = sheets.slice(0, MAX_SLIDES);
   const slideCount = slides.length;
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isHoveredOrFocused, setIsHoveredOrFocused] = useState(false);
+  const [userInteracted, setUserInteracted] = useState(false);
   const [pdfThumbs, setPdfThumbs] = useState<Record<string, string>>({});
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
-  // Reset slide index when the category/filter sheet set changes
+  // Reset slide index and interaction pause when the category/filter sheet set changes
   const slidesKey = slides.map((s) => s.id).join('|');
   useEffect(() => {
     setActiveIndex(0);
+    setUserInteracted(false);
   }, [slidesKey]);
 
-  // Respect prefers-reduced-motion and auto-advance when 2+ slides exist
+  // Respect prefers-reduced-motion and pause on hover, focus, or any user interaction
   useEffect(() => {
-    if (slideCount <= 1 || isPaused) return;
+    if (slideCount <= 1 || isHoveredOrFocused || userInteracted) return;
     if (
       typeof window !== 'undefined' &&
       window.matchMedia &&
@@ -53,7 +57,7 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
     }, AUTO_ADVANCE_MS);
 
     return () => window.clearInterval(timer);
-  }, [slideCount, isPaused]);
+  }, [slideCount, isHoveredOrFocused, userInteracted]);
 
   const activeSheet = slides[activeIndex] || slides[0];
 
@@ -86,19 +90,35 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
     };
   }, [activeSheet, pdfThumbs]);
 
-  if (!activeSheet) return null;
-
-  const title = getText(activeSheet.title, locale);
-  const fallbackArtUri = getLineArtDataUri(activeSheet.id);
+  const fallbackArtUri = activeSheet ? getLineArtDataUri(activeSheet.id) : '';
   const hasDedicatedThumb = Boolean(
-    activeSheet.thumbnailUrl &&
+    activeSheet?.thumbnailUrl &&
       !activeSheet.thumbnailUrl.startsWith('/cdn/thumbs/') &&
       !activeSheet.thumbnailUrl.toLowerCase().endsWith('.pdf')
   );
-  const needsPdfThumb = Boolean(activeSheet.sourcePdfUrl && !hasDedicatedThumb);
-  const previewSrc = needsPdfThumb
-    ? pdfThumbs[activeSheet.id] || ''
-    : activeSheet.thumbnailUrl || fallbackArtUri;
+  const needsPdfThumb = Boolean(activeSheet?.sourcePdfUrl && !hasDedicatedThumb);
+  const previewSrc = activeSheet
+    ? needsPdfThumb
+      ? pdfThumbs[activeSheet.id] || ''
+      : activeSheet.thumbnailUrl || fallbackArtUri
+    : '';
+
+  useEffect(() => {
+    if (!previewSrc) {
+      setImgLoaded(false);
+      return;
+    }
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [previewSrc, activeSheet?.id]);
+
+  if (!activeSheet) return null;
+
+  const title = getText(activeSheet.title, locale);
+  const sheetHref = `/page/${activeSheet.id}`;
 
   const difficultyLabel =
     activeSheet.difficulty === 'easy'
@@ -108,11 +128,23 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
       : t.card.medium;
 
   const handlePrev = () => {
+    setUserInteracted(true);
     setActiveIndex((prev) => (prev - 1 + slideCount) % slideCount);
   };
 
   const handleNext = () => {
+    setUserInteracted(true);
     setActiveIndex((prev) => (prev + 1) % slideCount);
+  };
+
+  const handleOpenBoundSheet = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    boundSheet: ColoringSheet
+  ) => {
+    setUserInteracted(true);
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onOpenSheet(boundSheet);
   };
 
   return (
@@ -120,10 +152,11 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
       role="region"
       aria-roledescription="carousel"
       aria-label={`${categoryLabel} coloring page previews`}
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onFocus={() => setIsPaused(true)}
-      onBlur={() => setIsPaused(false)}
+      onMouseEnter={() => setIsHoveredOrFocused(true)}
+      onMouseLeave={() => setIsHoveredOrFocused(false)}
+      onFocus={() => setIsHoveredOrFocused(true)}
+      onBlur={() => setIsHoveredOrFocused(false)}
+      onPointerDown={() => setUserInteracted(true)}
       className="relative w-full max-w-[380px] mx-auto lg:ml-auto lg:mr-0"
     >
       {/* Subtle stacked-paper depth card behind the active sheet */}
@@ -135,9 +168,12 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
       )}
 
       {/* Active Preview Card */}
-      <div className="relative bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-700/90 p-3.5 sm:p-4 shadow-[0_12px_32px_rgba(15,30,54,0.08)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.35)]">
+      <div
+        data-sheet-slug={activeSheet.id}
+        className="relative bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-700/90 p-3 shadow-[0_12px_32px_rgba(15,30,54,0.08)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+      >
         {/* Top Header Row: quiet unboxed counter + category preview label */}
-        <div className="flex items-center justify-between gap-2 mb-2.5 text-xs font-semibold text-[#64748B] dark:text-slate-400">
+        <div className="flex items-center justify-between gap-2 mb-2 text-xs font-semibold text-[#64748B] dark:text-slate-400">
           <span className="truncate">
             Featured Preview · {categoryLabel}
           </span>
@@ -149,33 +185,37 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
         {/* Printable Sheet Image Frame with Prev/Next Overlay Controls */}
         <div className="relative group">
           <a
-            href={`/page/${activeSheet.id}`}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              onOpenSheet(activeSheet);
-            }}
+            key={`img-${activeSheet.id}`}
+            href={sheetHref}
+            onClick={(e) => handleOpenBoundSheet(e, activeSheet)}
             aria-label={`Open ${title} coloring page`}
-            className="block w-full aspect-[4/4.6] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-3.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
+            className="relative block w-full aspect-[4/5] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
           >
-            {previewSrc ? (
+            {(!previewSrc || !imgLoaded) && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+              />
+            )}
+            {previewSrc && (
               <img
+                ref={imgRef}
                 key={activeSheet.id}
                 src={previewSrc}
                 alt={title}
                 referrerPolicy="no-referrer"
+                onLoad={() => setImgLoaded(true)}
                 onError={(e) => {
                   const img = e.currentTarget;
                   if (!activeSheet.sourcePdfUrl && img.src !== fallbackArtUri) {
                     img.src = fallbackArtUri;
                   }
+                  setImgLoaded(true);
                 }}
-                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                className={`relative w-full h-full object-contain transition-all duration-300 group-hover:scale-[1.03] ${
+                  imgLoaded ? 'opacity-100' : 'opacity-0'
+                }`}
               />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs font-semibold text-[#64748B]">
-                Rendering PDF preview...
-              </div>
             )}
           </a>
 
@@ -201,11 +241,18 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
           )}
         </div>
 
-        {/* Sheet Caption & Direct Quick Actions */}
-        <div className="mt-3 pt-3 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-3">
+        {/* Sheet Caption & Direct Quick Actions bound to exact activeSheet slug */}
+        <div className="mt-2.5 pt-2.5 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-extrabold text-[#0F1E36] dark:text-white truncate">
-              {title}
+              <a
+                key={`title-${activeSheet.id}`}
+                href={sheetHref}
+                onClick={(e) => handleOpenBoundSheet(e, activeSheet)}
+                className="hover:text-[#E63946] transition-colors"
+              >
+                {title}
+              </a>
             </h2>
             <p className="text-xs text-[#64748B] dark:text-slate-400 truncate mt-0.5">
               {difficultyLabel} · {activeSheet.ageRange}
@@ -213,19 +260,23 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenSheet(activeSheet)}
+            <a
+              key={`view-${activeSheet.id}`}
+              href={sheetHref}
+              onClick={(e) => handleOpenBoundSheet(e, activeSheet)}
               title="View & Download PDF"
               aria-label={`View and download ${title}`}
               className="h-9 px-3 rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-[#FAF8F5] dark:bg-slate-800 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
               <span>View</span>
-            </button>
+            </a>
             <button
               type="button"
-              onClick={() => onColorOnline(activeSheet)}
+              onClick={() => {
+                setUserInteracted(true);
+                onColorOnline(activeSheet);
+              }}
               title={t.card.colorOnline}
               aria-label={`Color ${title} online`}
               className="h-9 px-3 rounded-lg bg-[#E63946] hover:bg-[#D62839] text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
@@ -247,7 +298,10 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
               <button
                 key={sheet.id}
                 type="button"
-                onClick={() => setActiveIndex(idx)}
+                onClick={() => {
+                  setUserInteracted(true);
+                  setActiveIndex(idx);
+                }}
                 aria-label={`Show preview ${idx + 1}: ${slideTitle}`}
                 aria-pressed={isActive}
                 className={`h-2 rounded-full transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946] ${
