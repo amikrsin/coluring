@@ -5,7 +5,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { handleEdgeRequest } from './workers/api';
-import { handleR2Status, handleR2Test, handleR2Upload } from './server/r2-upload';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,13 +14,16 @@ async function startServer() {
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
 
-  // Scoped larger JSON limit exclusively for direct Cloudflare R2 binary uploads
-  app.post('/api/r2-upload', express.json({ limit: '25mb' }), handleR2Upload);
-  app.post('/api/r2-test', express.json({ limit: '64kb' }), handleR2Test);
-  app.get('/api/r2-status', handleR2Status);
-
-  app.use('/api/admin', express.json({ limit: '25mb' }));
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.use(
+    '/api/admin/upload',
+    express.raw({
+      type: ['image/webp', 'application/pdf', 'application/octet-stream'],
+      limit: '16mb',
+    })
+  );
+  app.use('/api/admin', express.json({ limit: '3mb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   /**
    * Bridge Express /api/* and /cdn/* requests directly into the exact same
@@ -40,11 +42,28 @@ async function startServer() {
       if (typeof req.headers.authorization === 'string') {
         headers.authorization = req.headers.authorization;
       }
+      const forwardedFor =
+        (typeof req.headers['cf-connecting-ip'] === 'string' && req.headers['cf-connecting-ip']) ||
+        (typeof req.headers['x-forwarded-for'] === 'string' && req.headers['x-forwarded-for']) ||
+        req.socket.remoteAddress ||
+        '127.0.0.1';
+      headers['x-forwarded-for'] = forwardedFor;
+
+      let requestBody: BodyInit | undefined;
+      if (hasBody && req.body !== undefined) {
+        if (Buffer.isBuffer(req.body)) {
+          requestBody = new Uint8Array(req.body);
+        } else if (typeof req.body === 'string') {
+          requestBody = req.body;
+        } else {
+          requestBody = JSON.stringify(req.body);
+        }
+      }
 
       const webReq = new Request(fullUrl, {
         method: req.method,
         headers,
-        body: hasBody && req.body ? JSON.stringify(req.body) : undefined,
+        body: requestBody,
       });
 
       const webRes = await handleEdgeRequest(webReq, {

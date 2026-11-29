@@ -331,7 +331,7 @@ export const AdminR2SettingsPanel: React.FC<AdminR2SettingsPanelProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-              Saved locally in <span className="font-mono">localStorage</span> and uploaded directly from your browser via <span className="font-mono">@aws-sdk/client-s3</span> — zero backend required.
+              Non-secret connection fields are remembered locally; your Secret Access Key stays strictly in memory for this session and is never saved to <span className="font-mono">localStorage</span>.
             </p>
 
             <div className="flex flex-wrap items-center gap-2">

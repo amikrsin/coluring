@@ -14,32 +14,9 @@ import {
   loginAdminCloud,
 } from '../../utils/cloudflare-admin';
 
-export const ADMIN_SESSION_KEY = 'colorworld_admin_unlocked_v1';
-
-export function getConfiguredAdminPin(): string {
-  const envPin = (import.meta.env.VITE_ADMIN_PIN as string | undefined)?.trim();
-  return envPin && envPin.length > 0 ? envPin : '123456';
-}
-
-export function isAdminSessionUnlocked(): boolean {
-  try {
-    return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function lockAdminSession(): void {
-  try {
-    sessionStorage.removeItem(ADMIN_SESSION_KEY);
-  } catch {
-    // ignore
-  }
-}
-
 interface AdminPinGateProps {
   initialStatus?: CloudStatus;
-  onUnlock: (result: { token: string | null; status: CloudStatus }) => void;
+  onUnlock: (result: { token: string; status: CloudStatus }) => void;
   onExit: () => void;
 }
 
@@ -71,9 +48,7 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
     };
   }, []);
 
-  const serverAuthEnabled = status.serverAuthEnabled;
-  const isFirstRunSetup = serverAuthEnabled && status.needsFirstRunClaim;
-  const expectedPreviewPin = getConfiguredAdminPin();
+  const isFirstRunSetup = status.needsFirstRunClaim;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,71 +60,54 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
       return;
     }
 
-    // Server-verified auth (Bearer token kept strictly in JS memory)
-    if (serverAuthEnabled) {
-      if (isFirstRunSetup) {
-        if (trimmed.length < 6) {
-          setError('Choose a PIN of at least 6 characters.');
-          return;
-        }
-        if (trimmed !== confirmPin.trim()) {
-          setError('PIN confirmation does not match.');
-          return;
-        }
-        setSubmitting(true);
-        const claimed = await claimAdminCloudPin(trimmed);
-        setSubmitting(false);
-        if (!claimed.ok) {
-          setError(claimed.error);
-          return;
-        }
-        onUnlock({
-          token: claimed.token,
-          status: {
-            serverAuthEnabled: true,
-            d1Bound: claimed.d1Bound,
-            r2Bound: claimed.r2Bound,
-            needsFirstRunClaim: false,
-          },
-        });
+    if (isFirstRunSetup) {
+      if (trimmed.length < 6) {
+        setError('Choose a PIN of at least 6 characters.');
         return;
       }
-
+      if (trimmed !== confirmPin.trim()) {
+        setError('PIN confirmation does not match.');
+        return;
+      }
       setSubmitting(true);
-      const res = await loginAdminCloud(trimmed);
+      const claimed = await claimAdminCloudPin(trimmed);
       setSubmitting(false);
-      if (!res.ok) {
-        if (res.needsClaim) {
-          setStatus((prev) => ({ ...prev, needsFirstRunClaim: true }));
-        }
-        setError(res.error);
-        setPin('');
+      if (!claimed.ok) {
+        setError(claimed.error);
         return;
       }
       onUnlock({
-        token: res.token,
+        token: claimed.token,
         status: {
           serverAuthEnabled: true,
-          d1Bound: res.d1Bound,
-          r2Bound: res.r2Bound,
+          d1Bound: claimed.d1Bound,
+          r2Bound: claimed.r2Bound,
           needsFirstRunClaim: false,
         },
       });
       return;
     }
 
-    // Local preview fallback when running offline without server auth
-    if (trimmed === expectedPreviewPin) {
-      try {
-        sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
-      } catch {
-        // ignore storage errors
+    setSubmitting(true);
+    const res = await loginAdminCloud(trimmed);
+    setSubmitting(false);
+    if (!res.ok) {
+      if (res.needsClaim) {
+        setStatus((prev) => ({ ...prev, needsFirstRunClaim: true }));
       }
-      onUnlock({ token: null, status });
-    } else {
-      setError('Incorrect PIN. Please check your passcode and try again.');
+      setError(res.error);
       setPin('');
+      return;
     }
+    onUnlock({
+      token: res.token,
+      status: {
+        serverAuthEnabled: true,
+        d1Bound: res.d1Bound,
+        r2Bound: res.r2Bound,
+        needsFirstRunClaim: false,
+      },
+    });
   };
 
   return (

@@ -73,32 +73,44 @@ export interface CloudflareEnv {
 }
 
 function resolveR2Bucket(env: CloudflareEnv): R2BucketLike | undefined {
-  if (env.COLORING_BUCKET) return env.COLORING_BUCKET;
-  for (const val of Object.values(env)) {
-    if (
-      val &&
-      typeof val === 'object' &&
-      typeof (val as { get?: unknown }).get === 'function' &&
-      typeof (val as { put?: unknown }).put === 'function' &&
-      typeof (val as { head?: unknown }).head === 'function'
-    ) {
-      return val as R2BucketLike;
+  try {
+    if (env.COLORING_BUCKET) return env.COLORING_BUCKET;
+    for (const key of Object.keys(env)) {
+      if (key === 'ASSETS' || key === 'DB' || key === 'COLORING_KV') continue;
+      const val = env[key];
+      if (
+        val &&
+        typeof val === 'object' &&
+        typeof (val as { get?: unknown }).get === 'function' &&
+        typeof (val as { put?: unknown }).put === 'function' &&
+        typeof (val as { head?: unknown }).head === 'function'
+      ) {
+        return val as R2BucketLike;
+      }
     }
+  } catch {
+    // ignore non-enumerable binding errors
   }
   return undefined;
 }
 
 function resolveD1Database(env: CloudflareEnv): D1DatabaseLike | undefined {
-  if (env.DB) return env.DB;
-  for (const val of Object.values(env)) {
-    if (
-      val &&
-      typeof val === 'object' &&
-      typeof (val as { prepare?: unknown }).prepare === 'function' &&
-      typeof (val as { batch?: unknown }).batch === 'function'
-    ) {
-      return val as D1DatabaseLike;
+  try {
+    if (env.DB) return env.DB;
+    for (const key of Object.keys(env)) {
+      if (key === 'ASSETS' || key === 'COLORING_BUCKET' || key === 'COLORING_KV') continue;
+      const val = env[key];
+      if (
+        val &&
+        typeof val === 'object' &&
+        typeof (val as { prepare?: unknown }).prepare === 'function' &&
+        typeof (val as { batch?: unknown }).batch === 'function'
+      ) {
+        return val as D1DatabaseLike;
+      }
     }
+  } catch {
+    // ignore non-enumerable binding errors
   }
   return undefined;
 }
@@ -114,11 +126,57 @@ const MAX_CATALOG_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_WEBP_BYTES = 3 * 1024 * 1024; // 3 MB
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // 15 MB
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const AUTH_MAX_FAILURES = 5;
 
 // Edge isolate fallback cache when KV/D1 are not yet bound
 const memoryMetrics = new Map<string, DynamicMetric>();
+const authFailureWindows = new Map<string, { count: number; resetAt: number }>();
+let localMemoryAdminAuth: { pin_hash: string; pin_salt: string } | null = null;
 let schemaReadyPromise: Promise<void> | null = null;
 let ephemeralSigningKey: string | null = null;
+
+function getClientIpKey(request: Request): string {
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  if (forwarded) return forwarded.slice(0, 64);
+  return 'unknown';
+}
+
+function checkAuthRateLimit(ipKey: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (authFailureWindows.size > 500) {
+    for (const [key, entry] of authFailureWindows.entries()) {
+      if (entry.resetAt <= now) authFailureWindows.delete(key);
+    }
+  }
+  const entry = authFailureWindows.get(ipKey);
+  if (!entry || entry.resetAt <= now) {
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (entry.count >= AUTH_MAX_FAILURES) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function recordAuthFailure(ipKey: string): void {
+  const now = Date.now();
+  const entry = authFailureWindows.get(ipKey);
+  if (!entry || entry.resetAt <= now) {
+    authFailureWindows.set(ipKey, { count: 1, resetAt: now + AUTH_RATE_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearAuthFailures(ipKey: string): void {
+  authFailureWindows.delete(ipKey);
+}
 
 function getEphemeralSigningKey(): string {
   if (!ephemeralSigningKey) {
@@ -309,9 +367,11 @@ async function ensureD1Schema(db: D1DatabaseLike): Promise<void> {
 async function getClaimedAdminAuth(
   env: CloudflareEnv
 ): Promise<{ pin_hash: string; pin_salt: string } | null> {
-  if (!env.DB) return null;
-  await ensureD1Schema(env.DB);
-  return env.DB.prepare('SELECT pin_hash, pin_salt FROM admin_auth WHERE id = ?')
+  const db = resolveD1Database(env);
+  if (!db) return localMemoryAdminAuth;
+  await ensureD1Schema(db);
+  return db
+    .prepare('SELECT pin_hash, pin_salt FROM admin_auth WHERE id = ?')
     .bind('primary')
     .first<{ pin_hash: string; pin_salt: string }>();
 }
@@ -432,6 +492,7 @@ function jsonResponse(
 ): Response {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
     ...extraHeaders,
   };
   if (allowPublicCors) {
@@ -580,17 +641,10 @@ function guessContentType(key: string): string {
 
 export async function handleEdgeRequest(
   request: Request,
-  rawEnv: CloudflareEnv = {}
+  env: CloudflareEnv = {}
 ): Promise<Response> {
-  const resolvedR2 = resolveR2Bucket(rawEnv);
-  const resolvedDb = resolveD1Database(rawEnv);
-  const env: CloudflareEnv = new Proxy(rawEnv, {
-    get(target, prop, receiver) {
-      if (prop === 'COLORING_BUCKET') return resolvedR2;
-      if (prop === 'DB') return resolvedDb;
-      return Reflect.get(target, prop, receiver);
-    },
-  });
+  const r2Bucket = resolveR2Bucket(env);
+  const d1Db = resolveD1Database(env);
   const url = new URL(request.url);
   const path = url.pathname;
 
@@ -610,11 +664,9 @@ export async function handleEdgeRequest(
 
   // 0. Public Auth Mode Check (never exposes backend database/storage details before login)
   if (path === '/api/cloud-status' && request.method === 'GET') {
-    const d1Bound = Boolean(env.DB);
-    const r2Bound = Boolean(env.COLORING_BUCKET);
     const pinConfigured = Boolean(env.ADMIN_PIN?.trim());
     let adminClaimed = false;
-    if (d1Bound && !pinConfigured) {
+    if (!pinConfigured) {
       try {
         adminClaimed = Boolean(await getClaimedAdminAuth(env));
       } catch {
@@ -622,8 +674,8 @@ export async function handleEdgeRequest(
       }
     }
     return adminJsonResponse({
-      serverAuthEnabled: d1Bound || r2Bound || pinConfigured,
-      needsFirstRunClaim: (d1Bound || r2Bound) && !pinConfigured && !adminClaimed,
+      serverAuthEnabled: true,
+      needsFirstRunClaim: !pinConfigured && !adminClaimed,
     });
   }
 
@@ -631,12 +683,11 @@ export async function handleEdgeRequest(
   if (path === '/api/catalog-doc' && request.method === 'GET') {
     const fallbackDoc = rawCatalogJson as StaticCatalogDocument;
 
-    if (env.DB) {
+    if (d1Db) {
       try {
-        await ensureD1Schema(env.DB);
-        const row = await env.DB.prepare(
-          'SELECT payload, updated_at FROM catalog_state WHERE id = ?'
-        )
+        await ensureD1Schema(d1Db);
+        const row = await d1Db
+          .prepare('SELECT payload, updated_at FROM catalog_state WHERE id = ?')
           .bind('main')
           .first<{ payload: string; updated_at: string }>();
 
@@ -651,10 +702,11 @@ export async function handleEdgeRequest(
           }
         } else {
           // Seed D1 on first read so subsequent reads & edits operate directly on D1
-          await env.DB.prepare(
-            `INSERT OR IGNORE INTO catalog_state (id, payload, updated_at)
-             VALUES (?, ?, CURRENT_TIMESTAMP)`
-          )
+          await d1Db
+            .prepare(
+              `INSERT OR IGNORE INTO catalog_state (id, payload, updated_at)
+               VALUES (?, ?, CURRENT_TIMESTAMP)`
+            )
             .bind('main', JSON.stringify(fallbackDoc))
             .run();
 
@@ -676,18 +728,23 @@ export async function handleEdgeRequest(
     );
   }
 
-  // 0c. First-Run Admin PIN Claim (only when ADMIN_PIN secret is unset & D1 is bound & unclaimed)
+  // 0c. First-Run Admin PIN Claim (only when ADMIN_PIN secret is unset & unclaimed)
   if (path === '/api/admin/claim' && request.method === 'POST') {
+    const ipKey = getClientIpKey(request);
+    const rateCheck = checkAuthRateLimit(ipKey);
+    if (!rateCheck.allowed) {
+      return adminJsonResponse(
+        { error: 'Too many attempts. Please wait a few minutes and try again.' },
+        429,
+        { 'Retry-After': String(rateCheck.retryAfterSec) }
+      );
+    }
+
     if (env.ADMIN_PIN?.trim()) {
+      recordAuthFailure(ipKey);
       return adminJsonResponse(
         { error: 'Admin access is already configured. Please sign in.' },
         409
-      );
-    }
-    if (!env.DB) {
-      return adminJsonResponse(
-        { error: 'Admin setup is unavailable in this environment.' },
-        503
       );
     }
 
@@ -695,6 +752,7 @@ export async function handleEdgeRequest(
     try {
       body = (await request.json()) as { pin?: string };
     } catch {
+      recordAuthFailure(ipKey);
       return adminJsonResponse({ error: 'Invalid request.' }, 400);
     }
 
@@ -706,9 +764,9 @@ export async function handleEdgeRequest(
       );
     }
 
-    await ensureD1Schema(env.DB);
     const existing = await getClaimedAdminAuth(env);
     if (existing) {
+      recordAuthFailure(ipKey);
       return adminJsonResponse(
         { error: 'Admin PIN has already been set. Please sign in.' },
         409
@@ -720,39 +778,57 @@ export async function handleEdgeRequest(
     const saltHex = bytesToHex(saltBytes);
     const hashHex = await derivePbkdf2HashHex(pin, saltHex);
 
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO admin_auth (id, pin_hash, pin_salt, created_at)
-       VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
-    )
-      .bind('primary', hashHex, saltHex)
-      .run();
+    if (d1Db) {
+      await ensureD1Schema(d1Db);
+      await d1Db
+        .prepare(
+          `INSERT OR IGNORE INTO admin_auth (id, pin_hash, pin_salt, created_at)
+           VALUES (?, ?, ?, CURRENT_TIMESTAMP)`
+        )
+        .bind('primary', hashHex, saltHex)
+        .run();
 
-    const stored = await getClaimedAdminAuth(env);
-    if (!stored || stored.pin_hash !== hashHex) {
-      return adminJsonResponse(
-        { error: 'Admin PIN has already been set. Please sign in.' },
-        409
-      );
+      const stored = await getClaimedAdminAuth(env);
+      if (!stored || stored.pin_hash !== hashHex) {
+        return adminJsonResponse(
+          { error: 'Admin PIN has already been set. Please sign in.' },
+          409
+        );
+      }
+    } else {
+      localMemoryAdminAuth = { pin_hash: hashHex, pin_salt: saltHex };
     }
 
+    clearAuthFailures(ipKey);
     const session = await issueAdminToken(env);
     return adminJsonResponse(
       {
         ok: true,
         ...session,
-        d1Bound: Boolean(env.DB),
-        r2Bound: Boolean(env.COLORING_BUCKET),
+        d1Bound: Boolean(d1Db),
+        r2Bound: Boolean(r2Bucket),
       },
       201
     );
   }
 
-  // 0d. Server-Verified Admin Login (validates against ADMIN_PIN secret or D1 PBKDF2 hash)
+  // 0d. Server-Verified Admin Login (validates against ADMIN_PIN secret or PBKDF2 hash)
   if (path === '/api/admin/login' && request.method === 'POST') {
+    const ipKey = getClientIpKey(request);
+    const rateCheck = checkAuthRateLimit(ipKey);
+    if (!rateCheck.allowed) {
+      return adminJsonResponse(
+        { error: 'Too many failed attempts. Please wait a few minutes and try again.' },
+        429,
+        { 'Retry-After': String(rateCheck.retryAfterSec) }
+      );
+    }
+
     let body: { pin?: string };
     try {
       body = (await request.json()) as { pin?: string };
     } catch {
+      recordAuthFailure(ipKey);
       return adminJsonResponse({ error: 'Invalid request.' }, 400);
     }
 
@@ -768,42 +844,39 @@ export async function handleEdgeRequest(
         sha256Bytes(envPin),
       ]);
       if (!constantTimeEqual(providedDigest, expectedDigest)) {
+        recordAuthFailure(ipKey);
         return adminJsonResponse({ error: 'Incorrect Admin PIN.' }, 401);
       }
+      clearAuthFailures(ipKey);
       const session = await issueAdminToken(env);
       return adminJsonResponse({
         ok: true,
         ...session,
-        d1Bound: Boolean(env.DB),
-        r2Bound: Boolean(env.COLORING_BUCKET),
+        d1Bound: Boolean(d1Db),
+        r2Bound: Boolean(r2Bucket),
       });
     }
 
-    if (env.DB) {
-      const claimed = await getClaimedAdminAuth(env);
-      if (!claimed) {
-        return adminJsonResponse(
-          { error: 'Admin PIN has not been set up yet.', needsClaim: true },
-          403
-        );
-      }
-      const computedHex = await derivePbkdf2HashHex(pin, claimed.pin_salt);
-      if (!constantTimeEqual(hexToBytes(computedHex), hexToBytes(claimed.pin_hash))) {
-        return adminJsonResponse({ error: 'Incorrect Admin PIN.' }, 401);
-      }
-      const session = await issueAdminToken(env);
-      return adminJsonResponse({
-        ok: true,
-        ...session,
-        d1Bound: Boolean(env.DB),
-        r2Bound: Boolean(env.COLORING_BUCKET),
-      });
+    const claimed = await getClaimedAdminAuth(env);
+    if (!claimed) {
+      return adminJsonResponse(
+        { error: 'Admin PIN has not been set up yet.', needsClaim: true },
+        403
+      );
     }
-
-    return adminJsonResponse(
-      { error: 'Admin authentication is unavailable in this environment.' },
-      503
-    );
+    const computedHex = await derivePbkdf2HashHex(pin, claimed.pin_salt);
+    if (!constantTimeEqual(hexToBytes(computedHex), hexToBytes(claimed.pin_hash))) {
+      recordAuthFailure(ipKey);
+      return adminJsonResponse({ error: 'Incorrect Admin PIN.' }, 401);
+    }
+    clearAuthFailures(ipKey);
+    const session = await issueAdminToken(env);
+    return adminJsonResponse({
+      ok: true,
+      ...session,
+      d1Bound: Boolean(d1Db),
+      r2Bound: Boolean(r2Bucket),
+    });
   }
 
   // 0e. Authenticated Save Catalog to Cloudflare D1: PUT /api/admin/catalog
@@ -811,7 +884,7 @@ export async function handleEdgeRequest(
     if (!(await verifyAdminBearerToken(request, env))) {
       return adminJsonResponse({ error: 'Unauthorized. Please sign in to /admin.' }, 401);
     }
-    if (!env.DB) {
+    if (!d1Db) {
       return adminJsonResponse(
         { error: 'Cloudflare D1 binding (DB) is not attached to this Worker.' },
         503
@@ -838,14 +911,15 @@ export async function handleEdgeRequest(
       );
     }
 
-    await ensureD1Schema(env.DB);
-    await env.DB.prepare(
-      `INSERT INTO catalog_state (id, payload, updated_at)
-       VALUES (?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(id) DO UPDATE SET
-         payload = excluded.payload,
-         updated_at = CURRENT_TIMESTAMP`
-    )
+    await ensureD1Schema(d1Db);
+    await d1Db
+      .prepare(
+        `INSERT INTO catalog_state (id, payload, updated_at)
+         VALUES (?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(id) DO UPDATE SET
+           payload = excluded.payload,
+           updated_at = CURRENT_TIMESTAMP`
+      )
       .bind('main', JSON.stringify(validated))
       .run();
 
@@ -861,7 +935,7 @@ export async function handleEdgeRequest(
     if (!(await verifyAdminBearerToken(request, env))) {
       return adminJsonResponse({ error: 'Unauthorized. Please sign in to /admin.' }, 401);
     }
-    if (!env.COLORING_BUCKET) {
+    if (!r2Bucket) {
       return adminJsonResponse(
         {
           error:
@@ -871,10 +945,79 @@ export async function handleEdgeRequest(
       );
     }
 
+    // Fast path: raw binary single-asset upload (?kind=webp or ?kind=pdf)
+    const kindParam = (url.searchParams.get('kind') || '').trim().toLowerCase();
+    if (kindParam === 'webp' || kindParam === 'pdf') {
+      const categorySlug = (url.searchParams.get('category') || 'general').trim().toLowerCase();
+      const slug = (url.searchParams.get('slug') || '').trim().toLowerCase();
+      if (!SLUG_RE.test(categorySlug) || !SLUG_RE.test(slug)) {
+        return adminJsonResponse(
+          { error: 'Invalid category or sheet slug (lowercase letters, numbers, and hyphens only).' },
+          400
+        );
+      }
+
+      let rawBuf: ArrayBuffer;
+      try {
+        rawBuf = await request.arrayBuffer();
+      } catch {
+        return adminJsonResponse({ error: 'Failed to read uploaded file bytes.' }, 400);
+      }
+
+      const maxBytes = kindParam === 'webp' ? MAX_WEBP_BYTES : MAX_PDF_BYTES;
+      if (!rawBuf.byteLength || rawBuf.byteLength > maxBytes) {
+        return adminJsonResponse(
+          {
+            error:
+              kindParam === 'webp'
+                ? 'WebP preview is empty or exceeds 3 MB limit.'
+                : 'PDF file is empty or exceeds 15 MB limit.',
+          },
+          400
+        );
+      }
+
+      const headerBytes = new Uint8Array(rawBuf, 0, Math.min(16, rawBuf.byteLength));
+      if (kindParam === 'webp' && !isValidWebpBytes(headerBytes)) {
+        return adminJsonResponse({ error: 'Uploaded preview is not a valid WebP image.' }, 400);
+      }
+      if (kindParam === 'pdf' && !isValidPdfBytes(headerBytes)) {
+        return adminJsonResponse({ error: 'Uploaded file is not a valid PDF document.' }, 400);
+      }
+
+      const key =
+        kindParam === 'webp'
+          ? `webp/${categorySlug}/${slug}.webp`
+          : `pdf/${categorySlug}/${slug}.pdf`;
+
+      try {
+        await r2Bucket.put(key, rawBuf, {
+          httpMetadata:
+            kindParam === 'webp'
+              ? {
+                  contentType: 'image/webp',
+                  cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+                }
+              : {
+                  contentType: 'application/pdf',
+                  cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+                  contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
+                },
+        });
+      } catch {
+        return adminJsonResponse({ error: 'Storage write failed. Please try again.' }, 500);
+      }
+
+      const versionTag = Date.now().toString(36);
+      const assetUrl = kindParam === 'webp' ? `/cdn/${key}?v=${versionTag}` : `/cdn/${key}`;
+      return adminJsonResponse({ ok: true, kind: kindParam, key, url: assetUrl });
+    }
+
+    // Legacy combined FormData or JSON upload path
     let categorySlug = 'general';
     let slug = '';
-    let webpBytes: Uint8Array | null = null;
-    let pdfBytes: Uint8Array | null = null;
+    let webpBuf: ArrayBuffer | null = null;
+    let pdfBuf: ArrayBuffer | null = null;
 
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
 
@@ -890,13 +1033,13 @@ export async function handleEdgeRequest(
         if (webpPart && typeof webpPart !== 'string') {
           const buf = await (webpPart as Blob).arrayBuffer();
           if (buf.byteLength > 0 && buf.byteLength <= MAX_WEBP_BYTES) {
-            webpBytes = new Uint8Array(buf);
+            webpBuf = buf;
           }
         }
         if (pdfPart && typeof pdfPart !== 'string') {
           const buf = await (pdfPart as Blob).arrayBuffer();
           if (buf.byteLength > 0 && buf.byteLength <= MAX_PDF_BYTES) {
-            pdfBytes = new Uint8Array(buf);
+            pdfBuf = buf;
           }
         }
       } catch {
@@ -922,12 +1065,14 @@ export async function handleEdgeRequest(
 
       categorySlug = (body.categorySlug || 'general').trim().toLowerCase();
       slug = (body.slug || '').trim().toLowerCase();
-      webpBytes = body.webpBase64
-        ? decodeBase64Bytes(body.webpBase64, MAX_WEBP_BYTES)
-        : null;
-      pdfBytes = body.pdfBase64
-        ? decodeBase64Bytes(body.pdfBase64, MAX_PDF_BYTES)
-        : null;
+      const wBytes = body.webpBase64 ? decodeBase64Bytes(body.webpBase64, MAX_WEBP_BYTES) : null;
+      const pBytes = body.pdfBase64 ? decodeBase64Bytes(body.pdfBase64, MAX_PDF_BYTES) : null;
+      if (wBytes) {
+        webpBuf = wBytes.buffer.slice(wBytes.byteOffset, wBytes.byteOffset + wBytes.byteLength) as ArrayBuffer;
+      }
+      if (pBytes) {
+        pdfBuf = pBytes.buffer.slice(pBytes.byteOffset, pBytes.byteOffset + pBytes.byteLength) as ArrayBuffer;
+      }
     }
 
     if (!SLUG_RE.test(categorySlug) || !SLUG_RE.test(slug)) {
@@ -937,13 +1082,13 @@ export async function handleEdgeRequest(
       );
     }
 
-    if (!webpBytes || !isValidWebpBytes(webpBytes)) {
+    if (!webpBuf || !isValidWebpBytes(new Uint8Array(webpBuf, 0, Math.min(16, webpBuf.byteLength)))) {
       return adminJsonResponse(
         { error: 'Invalid or oversized WebP preview payload (max 3 MB).' },
         400
       );
     }
-    if (!pdfBytes || !isValidPdfBytes(pdfBytes)) {
+    if (!pdfBuf || !isValidPdfBytes(new Uint8Array(pdfBuf, 0, Math.min(16, pdfBuf.byteLength)))) {
       return adminJsonResponse(
         { error: 'Invalid or oversized PDF payload (max 15 MB).' },
         400
@@ -953,29 +1098,24 @@ export async function handleEdgeRequest(
     const webpKey = `webp/${categorySlug}/${slug}.webp`;
     const pdfKey = `pdf/${categorySlug}/${slug}.pdf`;
 
-    const webpBuffer = webpBytes.buffer.slice(
-      webpBytes.byteOffset,
-      webpBytes.byteOffset + webpBytes.byteLength
-    ) as ArrayBuffer;
-    const pdfBuffer = pdfBytes.buffer.slice(
-      pdfBytes.byteOffset,
-      pdfBytes.byteOffset + pdfBytes.byteLength
-    ) as ArrayBuffer;
+    try {
+      await r2Bucket.put(webpKey, webpBuf, {
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+        },
+      });
 
-    await env.COLORING_BUCKET.put(webpKey, webpBuffer, {
-      httpMetadata: {
-        contentType: 'image/webp',
-        cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
-      },
-    });
-
-    await env.COLORING_BUCKET.put(pdfKey, pdfBuffer, {
-      httpMetadata: {
-        contentType: 'application/pdf',
-        cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
-        contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
-      },
-    });
+      await r2Bucket.put(pdfKey, pdfBuf, {
+        httpMetadata: {
+          contentType: 'application/pdf',
+          cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+          contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
+        },
+      });
+    } catch {
+      return adminJsonResponse({ error: 'Storage write failed. Please try again.' }, 500);
+    }
 
     const versionTag = Date.now().toString(36);
     const previewWebpUrl = `/cdn/${webpKey}?v=${versionTag}`;
@@ -1004,23 +1144,31 @@ export async function handleEdgeRequest(
     }
 
     // Stream directly from Cloudflare R2 binding if configured & present
-    if (env.COLORING_BUCKET) {
-      const r2Object = await env.COLORING_BUCKET.get(objectKey);
+    if (r2Bucket) {
+      const r2Object = await r2Bucket.get(objectKey);
       if (r2Object && r2Object.body) {
-        const headers = new Headers();
-        headers.set(
-          'Content-Type',
+        const rawType = (
           r2Object.httpMetadata?.contentType || guessContentType(objectKey)
-        );
+        ).toLowerCase();
+        const isSafeInlineMedia =
+          rawType.startsWith('image/webp') ||
+          rawType.startsWith('image/png') ||
+          rawType.startsWith('image/jpeg') ||
+          rawType.startsWith('application/pdf');
+        const safeContentType = isSafeInlineMedia ? rawType : 'application/octet-stream';
+
+        const headers = new Headers();
+        headers.set('Content-Type', safeContentType);
         headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
         headers.set('Access-Control-Allow-Origin', '*');
         headers.set('X-Content-Type-Options', 'nosniff');
+        headers.set('Content-Security-Policy', 'sandbox');
         if (r2Object.httpEtag) {
           headers.set('ETag', r2Object.httpEtag);
         }
-        if (objectKey.endsWith('.pdf')) {
-          const rawName = objectKey.split('/').pop() || 'coloring-page.pdf';
-          const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '-') || 'coloring-page.pdf';
+        if (objectKey.endsWith('.pdf') || !isSafeInlineMedia) {
+          const rawName = objectKey.split('/').pop() || 'coloring-page.bin';
+          const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '-') || 'coloring-page.bin';
           headers.set('Content-Disposition', `attachment; filename="${safeFilename}"`);
         }
         return new Response(request.method === 'HEAD' ? null : r2Object.body, {
@@ -1065,11 +1213,13 @@ export async function handleEdgeRequest(
           'Content-Type': 'image/svg+xml; charset=utf-8',
           'Cache-Control': 'public, max-age=31536000, immutable',
           'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': 'sandbox',
         },
       });
     }
 
-    return jsonResponse({ error: 'Asset not found in R2 bucket', key: objectKey }, 404);
+    return jsonResponse({ error: 'Asset not found' }, 404);
   }
 
   // 2. GET /api/catalog?locale=en&category=...&q=...
@@ -1216,6 +1366,10 @@ export async function handleEdgeRequest(
 
 export default {
   async fetch(request: Request, env: CloudflareEnv): Promise<Response> {
-    return handleEdgeRequest(request, env);
+    try {
+      return await handleEdgeRequest(request, env);
+    } catch {
+      return adminJsonResponse({ error: 'Unexpected server error. Please try again.' }, 500);
+    }
   },
 };

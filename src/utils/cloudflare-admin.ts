@@ -178,6 +178,71 @@ export async function saveCatalogToCloudD1(
   }
 }
 
+function extractReadableError(rawText: string, status: number): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return `Upload failed (HTTP ${status}).`;
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: string };
+    if (parsed.error) return parsed.error;
+  } catch {
+    // Not JSON — check for HTML title (e.g. Cloudflare edge error page)
+  }
+  const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
+  if (titleMatch?.[1]) {
+    return `HTTP ${status}: ${titleMatch[1].trim()}`;
+  }
+  return `HTTP ${status}: ${trimmed.slice(0, 140)}`;
+}
+
+async function uploadSingleAssetToWorker(params: {
+  token: string;
+  kind: 'webp' | 'pdf';
+  categorySlug: string;
+  slug: string;
+  blob: Blob;
+  contentType: string;
+}): Promise<{ url: string; key: string }> {
+  const query = new URLSearchParams({
+    kind: params.kind,
+    category: params.categorySlug,
+    slug: params.slug,
+  });
+
+  const res = await fetch(`/api/admin/upload?${query.toString()}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.token}`,
+      'Content-Type': params.contentType,
+    },
+    body: params.blob,
+  });
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    throw new Error(extractReadableError(rawText, res.status));
+  }
+
+  let data: { ok?: boolean; url?: string; key?: string; error?: string } = {};
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    throw new Error(extractReadableError(rawText, res.status));
+  }
+
+  if (!data.url) {
+    throw new Error(data.error || `Upload failed (HTTP ${res.status}).`);
+  }
+
+  return {
+    url: data.url,
+    key:
+      data.key ||
+      (params.kind === 'webp'
+        ? `webp/${params.categorySlug}/${params.slug}.webp`
+        : `pdf/${params.categorySlug}/${params.slug}.pdf`),
+  };
+}
+
 export async function uploadAssetsViaWorkerR2(params: {
   token: string;
   categorySlug: string;
@@ -192,50 +257,31 @@ export async function uploadAssetsViaWorkerR2(params: {
   }
 
   params.onStageChange?.('uploading-webp');
-  const form = new FormData();
-  form.append('categorySlug', cleanCategory);
-  form.append('slug', cleanSlug);
-  form.append('webp', params.assets.webpBlob, `${cleanSlug}.webp`);
-  form.append('pdf', params.assets.pdfBlob, `${cleanSlug}.pdf`);
-
-  params.onStageChange?.('uploading-pdf');
-  const res = await fetch('/api/admin/upload', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${params.token}`,
-    },
-    body: form,
+  const webpResult = await uploadSingleAssetToWorker({
+    token: params.token,
+    kind: 'webp',
+    categorySlug: cleanCategory,
+    slug: cleanSlug,
+    blob: params.assets.webpBlob,
+    contentType: 'image/webp',
   });
 
-  let data: {
-    ok?: boolean;
-    previewWebpUrl?: string;
-    pdfUrl?: string;
-    pdfLetterUrl?: string;
-    webpKey?: string;
-    pdfKey?: string;
-    error?: string;
-  } = {};
-
-  const rawText = await res.text();
-  try {
-    data = JSON.parse(rawText);
-  } catch {
-    data = {
-      error: rawText.trim().slice(0, 180) || `Upload failed (HTTP ${res.status}).`,
-    };
-  }
-
-  if (!res.ok || !data.previewWebpUrl || !data.pdfUrl) {
-    throw new Error(data.error || `Cloudflare R2 upload failed (HTTP ${res.status}).`);
-  }
+  params.onStageChange?.('uploading-pdf');
+  const pdfResult = await uploadSingleAssetToWorker({
+    token: params.token,
+    kind: 'pdf',
+    categorySlug: cleanCategory,
+    slug: cleanSlug,
+    blob: params.assets.pdfBlob,
+    contentType: 'application/pdf',
+  });
 
   params.onStageChange?.('done');
   return {
-    previewWebpUrl: data.previewWebpUrl,
-    pdfUrl: data.pdfUrl,
-    pdfLetterUrl: data.pdfLetterUrl || data.pdfUrl,
-    webpKey: data.webpKey || `webp/${cleanCategory}/${cleanSlug}.webp`,
-    pdfKey: data.pdfKey || `pdf/${cleanCategory}/${cleanSlug}.pdf`,
+    previewWebpUrl: webpResult.url,
+    pdfUrl: pdfResult.url,
+    pdfLetterUrl: pdfResult.url,
+    webpKey: webpResult.key,
+    pdfKey: pdfResult.key,
   };
 }

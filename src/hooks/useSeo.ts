@@ -51,7 +51,7 @@ export function useSeo({ title, description, locale, path, jsonLd }: SeoConfig) 
         scriptEl.type = 'application/ld+json';
         document.head.appendChild(scriptEl);
       }
-      scriptEl.textContent = JSON.stringify(jsonLd);
+      scriptEl.textContent = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
     } else if (scriptEl) {
       scriptEl.remove();
     }

@@ -43,11 +43,7 @@ import {
   fetchCloudStatus,
   saveCatalogToCloudD1,
 } from '../../utils/cloudflare-admin';
-import {
-  AdminPinGate,
-  isAdminSessionUnlocked,
-  lockAdminSession,
-} from './AdminPinGate';
+import { AdminPinGate } from './AdminPinGate';
 import { AdminSheetModal } from './AdminSheetModal';
 import { AdminBulkImportModal } from './AdminBulkImportModal';
 import { AdminStructureTab } from './AdminStructureTab';
@@ -77,7 +73,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [statusLoaded, setStatusLoaded] = useState(false);
   // Bearer token stays strictly in JS/React memory (never stored in localStorage/sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [unlocked, setUnlocked] = useState<boolean>(() => isAdminSessionUnlocked());
+  const [unlocked, setUnlocked] = useState<boolean>(false);
   const [d1SyncState, setD1SyncState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [d1SyncError, setD1SyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'pages' | 'structure'>('pages');
@@ -88,10 +84,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .then((next) => {
         if (!active) return;
         setCloudStatus(next);
-        if (next.serverAuthEnabled) {
-          // Enforce server-verified in-memory Bearer token whenever server auth is active
-          setUnlocked(false);
-        }
       })
       .finally(() => {
         if (active) setStatusLoaded(true);
@@ -385,8 +377,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleLock = () => {
-    lockAdminSession();
     setAdminToken(null);
+    setR2Settings((prev) => ({ ...prev, secretAccessKey: '' }));
     setUnlocked(false);
   };
 

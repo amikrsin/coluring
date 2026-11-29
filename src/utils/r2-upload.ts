@@ -58,13 +58,19 @@ export function loadR2Settings(): R2ConnectionSettings {
     const raw = localStorage.getItem(R2_SETTINGS_STORAGE_KEY);
     if (!raw) return { ...EMPTY_R2_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<R2ConnectionSettings>;
-    return {
+    const sanitizedNonSecret = {
       accountId: typeof parsed.accountId === 'string' ? parsed.accountId : '',
       accessKeyId: typeof parsed.accessKeyId === 'string' ? parsed.accessKeyId : '',
-      secretAccessKey:
-        typeof parsed.secretAccessKey === 'string' ? parsed.secretAccessKey : '',
       bucketName: typeof parsed.bucketName === 'string' ? parsed.bucketName : '',
       publicBaseUrl: typeof parsed.publicBaseUrl === 'string' ? parsed.publicBaseUrl : '',
+    };
+    // Scrub any legacy secretAccessKey previously stored in localStorage
+    if (typeof parsed.secretAccessKey === 'string' && parsed.secretAccessKey.length > 0) {
+      localStorage.setItem(R2_SETTINGS_STORAGE_KEY, JSON.stringify(sanitizedNonSecret));
+    }
+    return {
+      ...sanitizedNonSecret,
+      secretAccessKey: '',
     };
   } catch {
     return { ...EMPTY_R2_SETTINGS };
@@ -73,14 +79,14 @@ export function loadR2Settings(): R2ConnectionSettings {
 
 export function saveR2Settings(settings: R2ConnectionSettings): void {
   try {
-    const sanitized: R2ConnectionSettings = {
+    // Only non-secret connection identifiers are persisted; secretAccessKey remains strictly in memory
+    const nonSecretOnly = {
       accountId: settings.accountId.trim(),
       accessKeyId: settings.accessKeyId.trim(),
-      secretAccessKey: settings.secretAccessKey.trim(),
       bucketName: settings.bucketName.trim().toLowerCase(),
       publicBaseUrl: settings.publicBaseUrl.trim().replace(/\/+$/, ''),
     };
-    localStorage.setItem(R2_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized));
+    localStorage.setItem(R2_SETTINGS_STORAGE_KEY, JSON.stringify(nonSecretOnly));
   } catch {
     // Ignore storage quota errors
   }
