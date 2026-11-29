@@ -237,10 +237,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               </button>{' '}
               {isEs ? 'o al correo ' : 'or email '}
               <a
-                href="mailto:ami.kr.sin@gmail.com"
+                href="mailto:support@clorzilla.com"
                 className="font-mono text-xs text-[#0F1E36] dark:text-white underline"
               >
-                ami.kr.sin@gmail.com
+                support@clorzilla.com
               </a>
               .
             </p>
@@ -367,10 +367,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                 ? 'Si consideras que algún dibujo para colorear, imagen previa o PDF imprimible alojado en Clorzilla infringe tus derechos de autor, escribe a nuestro agente de derechos de autor en '
                 : 'If you believe that any coloring page, preview image, or printable PDF hosted on Clorzilla infringes your copyright, please email our designated Copyright Agent at '}
               <a
-                href="mailto:ami.kr.sin@gmail.com"
+                href="mailto:support@clorzilla.com"
                 className="font-mono font-bold text-[#E63946] hover:underline"
               >
-                ami.kr.sin@gmail.com
+                support@clorzilla.com
               </a>{' '}
               {isEs ? 'incluyendo la siguiente información obligatoria:' : 'with the following required information:'}
             </p>
@@ -536,14 +536,14 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                       ? 'También puedes enviar tu mensaje directamente desde tu correo a '
                       : 'You can also send your message directly via your email client to '}
                     <a
-                      href={`mailto:ami.kr.sin@gmail.com?subject=${encodeURIComponent(
+                      href={`mailto:support@clorzilla.com?subject=${encodeURIComponent(
                         `[Clorzilla] ${contactTopic}`
                       )}&body=${encodeURIComponent(
                         `From: ${contactName} (${contactEmail})\n\n${contactMessage}`
                       )}`}
                       className="font-bold text-[#E63946] underline"
                     >
-                      ami.kr.sin@gmail.com
+                      support@clorzilla.com
                     </a>{' '}
                     {isEs ? 'para una entrega inmediata.' : 'for fastest email delivery.'}
                   </p>
@@ -666,10 +666,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                       : 'All Communications (Support, Requests, Educators & DMCA)'}
                   </div>
                   <a
-                    href="mailto:ami.kr.sin@gmail.com"
+                    href="mailto:support@clorzilla.com"
                     className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
                   >
-                    ami.kr.sin@gmail.com
+                    support@clorzilla.com
                   </a>
                 </div>
               </div>
