@@ -36,6 +36,7 @@ import {
   scanlineFloodFill,
 } from '../utils/flood-fill';
 import { renderPdfPageToCanvas } from '../utils/pdf-canvas';
+import { AdSlot } from './AdSlot';
 
 type ToolMode =
   | 'bucket'
@@ -1029,14 +1030,15 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         </div>
       </div>
 
-      {/* Full-Viewport Canvas Workspace + Photoshop-Style Floating Left Tool Rail */}
+      {/* Full-Viewport Canvas Workspace + Desktop Display Ad Sidebar */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
       <div
         onWheel={handleWheel}
         onPointerDownCapture={handleStagePointerDownCapture}
         onPointerMoveCapture={handleStagePointerMove}
         onPointerUpCapture={handleStagePointerUp}
         onPointerCancelCapture={handleStagePointerUp}
-        className="flex-1 relative min-h-0 overflow-hidden bg-[#ECE8E1] dark:bg-[#0B1320] flex items-center justify-center select-none touch-none"
+        className="flex-1 relative min-h-0 min-w-0 overflow-hidden bg-[#ECE8E1] dark:bg-[#0B1320] flex items-center justify-center select-none touch-none"
       >
         {/* Photoshop-Style Floating Left Toggle Tool Rail */}
         <div
@@ -1754,7 +1756,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className={`max-h-[calc(100dvh-76px)] sm:max-h-[calc(100dvh-96px)] max-w-full w-auto h-auto bg-white rounded-xl shadow-2xl border-2 border-[#CBD5E1] ${cursorClass}`}
+              className={`max-h-[calc(100dvh-152px)] sm:max-h-[calc(100dvh-168px)] lg:max-h-[calc(100dvh-96px)] max-w-full w-auto h-auto bg-white rounded-xl shadow-2xl border-2 border-[#CBD5E1] ${cursorClass}`}
             />
           </div>
         </div>
@@ -1776,6 +1778,23 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           </span>
           <span>{zoom}%</span>
         </button>
+      </div>
+
+      {/* Desktop Right-Side Display Ads Rail (strictly separated from canvas pointer events) */}
+      <div
+        data-studio-ui="true"
+        className="no-print hidden lg:flex w-[320px] shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-l border-[#CBD5E1] dark:border-slate-800 p-4 flex-col items-center justify-center gap-4 overflow-y-auto"
+      >
+        <AdSlot slotId="color-online-sidebar" format="sidebar" />
+      </div>
+      </div>
+
+      {/* Mobile & Tablet Bottom Display Ad Bar */}
+      <div
+        data-studio-ui="true"
+        className="no-print lg:hidden shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-t border-[#CBD5E1] dark:border-slate-800 px-3 py-2"
+      >
+        <AdSlot slotId="color-online-bottom" format="compact" />
       </div>
     </div>
   );
