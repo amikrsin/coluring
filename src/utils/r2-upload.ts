@@ -301,8 +301,8 @@ export async function convertImageToWebpAndPdf(
   if (options?.title) {
     pdfDoc.setTitle(options.title);
   }
-  pdfDoc.setCreator('ColorWorld');
-  pdfDoc.setProducer('ColorWorld Print Engine');
+  pdfDoc.setCreator('Clorzilla');
+  pdfDoc.setProducer('Clorzilla Print Engine');
 
   let embeddedImage;
   const lowerType = file.type.toLowerCase();

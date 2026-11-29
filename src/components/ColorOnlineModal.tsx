@@ -776,7 +776,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const link = document.createElement('a');
-    link.download = `colorworld-${sheet.id}-colored.jpg`;
+    link.download = `clorzilla-${sheet.id}-colored.jpg`;
     link.href = canvas.toDataURL('image/jpeg', 0.94);
     document.body.appendChild(link);
     link.click();
@@ -991,7 +991,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           {!sheet.uploadedFile && (
             <a
               href={sheet.pdfUrls[paperSize]}
-              download={`colorworld-${sheet.id}-${paperSize}.pdf`}
+              download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
               className="hidden md:inline-flex h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
@@ -1691,7 +1691,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                   {!sheet.uploadedFile && (
                     <a
                       href={sheet.pdfUrls[paperSize]}
-                      download={`colorworld-${sheet.id}-${paperSize}.pdf`}
+                      download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
                       onClick={() => setOpenFlyout(null)}
                       className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5"
                     >

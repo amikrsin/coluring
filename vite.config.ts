@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'ColorWorld – Free Printable Coloring Pages',
-          short_name: 'ColorWorld',
+          name: 'Clorzilla – Free Printable Coloring Pages',
+          short_name: 'Clorzilla',
           description:
             'Free printable coloring pages in A4 and US Letter PDFs with an interactive offline-ready Color Online canvas studio.',
           theme_color: '#0F1E36',

@@ -259,7 +259,7 @@ export const AdminR2SettingsPanel: React.FC<AdminR2SettingsPanelProps> = ({
                 autoComplete="off"
                 value={draft.bucketName}
                 onChange={(e) => updateField('bucketName', e.target.value)}
-                placeholder="e.g., colorworld-assets"
+                placeholder="e.g., clorzilla-assets"
                 className="w-full h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 font-mono text-xs text-[#0F1E36] dark:text-white focus:outline-none focus:border-[#0F1E36] dark:focus:border-[#FFB703]"
               />
             </div>

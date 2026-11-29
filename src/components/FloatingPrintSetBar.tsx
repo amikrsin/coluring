@@ -70,7 +70,7 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
       if (sheets.length === 1 && sheets[0].sourcePdfUrl) {
         const link = document.createElement('a');
         link.href = sheets[0].sourcePdfUrl;
-        link.download = `colorworld-${sheets[0].id}-${paperSize}.pdf`;
+        link.download = `clorzilla-${sheets[0].id}-${paperSize}.pdf`;
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -115,7 +115,7 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
 
       const link = document.createElement('a');
       link.href = url;
-      link.download = `colorworld-print-set-${sheets.length}-pages-${paperSize}.pdf`;
+      link.download = `clorzilla-print-set-${sheets.length}-pages-${paperSize}.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();

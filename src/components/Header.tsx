@@ -164,7 +164,7 @@ export const Header: React.FC<HeaderProps> = ({
               <Palette className="w-5 h-5 text-white" strokeWidth={2.4} />
             </span>
             <span className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-              ColorWorld
+              Clorzilla
             </span>
           </button>
 

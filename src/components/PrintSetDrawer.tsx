@@ -81,16 +81,25 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) return;
 
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
     const pagesHtml = sheets
-      .map(
-        (s, idx) => `
+      .map((s, idx) => {
+        const safeTitle = escapeHtml(getText(s.title, locale));
+        const safeImg = escapeHtml(resolvedImages[idx] || '');
+        return `
         <div class="sheet-page">
-          <div class="sheet-header">${getText(s.title, locale)}</div>
-          <img src="${resolvedImages[idx]}" alt="${getText(s.title, locale)}" />
-          <div class="sheet-footer">ColorWorld · ${paperSize === 'a4' ? 'A4' : 'US Letter'} Printable</div>
+          <div class="sheet-header">${safeTitle}</div>
+          <img src="${safeImg}" alt="${safeTitle}" />
+          <div class="sheet-footer">Clorzilla · ${paperSize === 'a4' ? 'A4' : 'US Letter'} Printable</div>
         </div>
-      `
-      )
+      `;
+      })
       .join('');
 
     doc.open();
@@ -98,7 +107,7 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
       <!doctype html>
       <html>
         <head>
-          <title>ColorWorld Print Set (${sheets.length})</title>
+          <title>Clorzilla Print Set (${sheets.length})</title>
           <style>
             @page { size: ${paperSize === 'a4' ? 'A4' : 'letter'}; margin: 10mm; }
             body { margin: 0; font-family: sans-serif; color: #1E293B; }
@@ -219,7 +228,7 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
                   <div className="mt-2 flex items-center gap-2">
                     <a
                       href={sheet.pdfUrls[paperSize]}
-                      download={`colorworld-${sheet.id}-${paperSize}.pdf`}
+                      download={`clorzilla-${sheet.id}-${paperSize}.pdf`}
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946]"
                     >
                       <Download className="w-3.5 h-3.5" />

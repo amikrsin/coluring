@@ -351,7 +351,7 @@ export function generateColoringPdfBytes(
   const offsetY = headerH + (availH - drawH) / 2;
 
   const safeTitle = escapePdfText(title);
-  const safeFooter = escapePdfText(`ColorWorld.com  |  Free Printable  |  ${label}`);
+  const safeFooter = escapePdfText(`Clorzilla  |  Free Printable  |  ${label}`);
 
   const vectorOps = convertSvgToPdfOps(art.svgInner, offsetX, offsetY, scale, height);
 
@@ -446,7 +446,7 @@ export function generateCombinedPdfBytes(
 
   for (const page of pages) {
     const safeTitle = escapePdfText(page.title);
-    const safeFooter = escapePdfText(`ColorWorld.com  |  Free Printable  |  ${label}`);
+    const safeFooter = escapePdfText(`Clorzilla  |  Free Printable  |  ${label}`);
 
     const pageObjId = nextObjId++;
     const contentObjId = nextObjId++;

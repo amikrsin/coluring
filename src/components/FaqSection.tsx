@@ -8,12 +8,12 @@ interface FaqSectionProps {
 
 const FAQ_ITEMS = [
   {
-    q: 'Are all ColorWorld printable PDFs completely free with no sign-up?',
+    q: 'Are all Clorzilla printable PDFs completely free with no sign-up?',
     a: 'Yes. Every coloring sheet, holiday collection, preschool worksheet, and monthly calendar downloads in one click with zero account registration and no watermarks. Parents and teachers may print unlimited copies for home or classroom use.',
   },
   {
     q: 'What is the difference between A4 and US Letter PDFs?',
-    a: 'A4 (210 × 297 mm) is the standard printer paper across Europe, Latin America, Asia, and Australia, while US Letter (8.5 × 11 in) is standard across North America. Toggle your preferred size in the top bar—ColorWorld remembers it in your browser and serves exact-fit vector PDFs from Cloudflare R2.',
+    a: 'A4 (210 × 297 mm) is the standard printer paper across Europe, Latin America, Asia, and Australia, while US Letter (8.5 × 11 in) is standard across North America. Toggle your preferred size in the top bar—Clorzilla remembers it in your browser and serves exact-fit vector PDFs.',
   },
   {
     q: 'How does the Color Online Paint Bucket stay inside the black outlines?',

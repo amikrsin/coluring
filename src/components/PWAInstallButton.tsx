@@ -47,7 +47,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Smartphone className="w-4 h-4 text-[#FFB703]" />
-          <span>{isInstallable ? 'Install ColorWorld App' : 'Add ColorWorld to Home Screen'}</span>
+          <span>{isInstallable ? 'Install Clorzilla App' : 'Add Clorzilla to Home Screen'}</span>
         </button>
       )}
 
@@ -55,14 +55,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Install ColorWorld App"
+          aria-label="Install Clorzilla App"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
         >
           <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111C2D] text-[#0F1E36] dark:text-slate-100 border border-[#E2E8F0] dark:border-slate-700 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-extrabold text-[#0F1E36] dark:text-white">
-                  {isIOS ? 'Install on iPhone / iPad' : 'Install ColorWorld App'}
+                  {isIOS ? 'Install on iPhone / iPad' : 'Install Clorzilla App'}
                 </h3>
                 <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
                   Color offline &amp; launch full-screen from your home screen.

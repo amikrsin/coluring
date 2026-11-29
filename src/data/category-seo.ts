@@ -14,7 +14,7 @@ export interface CategorySeoContent {
 
 const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
   dinosaurs: {
-    metaTitle: 'Free Printable Dinosaur Coloring Pages – 300 DPI PDFs | ColorWorld',
+    metaTitle: 'Free Printable Dinosaur Coloring Pages – 300 DPI PDFs | Clorzilla',
     metaDescription:
       'Download and print free dinosaur coloring pages in crisp 300 DPI US Letter and A4 PDFs, or color T-Rex, Triceratops, and Stegosaurus sheets online instantly.',
     leadIntro:
@@ -26,12 +26,12 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     extendedGuide: [
       'To get the sharpest dinosaur coloring sheets from any home inkjet or laser printer, choose US Letter (8.5 × 11 inches) or A4 (210 × 297 mm) above and select "Fit to Printable Area" in your print dialog. Standard 20 lb copy paper works wonderfully for chunky crayons and colored pencils, while heavier 65–80 lb cardstock prevents bleed-through when kids color with washable markers, gel pens, or watercolor pencils.',
       'Coloring prehistoric creatures does more than fill a rainy afternoon—it strengthens pencil grip, hand-eye coordination, color recognition, and early science curiosity. Preschool and elementary teachers frequently pair our easy baby dinosaur sheets with our more detailed Mesozoic habitats to differentiate activities across mixed-age classrooms, dino birthday party tables, and homeschool paleontology units.',
-      'Want to prepare an entire week of dinosaur activities in seconds? Use the "Download All Pages as 1 PDF" bundler above to generate a complete cover-paged coloring book, or tap the + button on individual sheets to mix dinosaurs with space rockets, animals, and worksheets inside your custom Print Set. All ColorWorld printables are 100% free for personal, home, and classroom use with zero sign-up required.',
+      'Want to prepare an entire week of dinosaur activities in seconds? Use the "Download All Pages as 1 PDF" bundler above to generate a complete cover-paged coloring book, or tap the + button on individual sheets to mix dinosaurs with space rockets, animals, and worksheets inside your custom Print Set. All Clorzilla printables are 100% free for personal, home, and classroom use with zero sign-up required.',
     ],
     faqs: [
       {
         q: 'Are these dinosaur coloring pages free for teachers and classrooms?',
-        a: 'Yes. Every dinosaur coloring page on ColorWorld is completely free to download, photocopy, and print for home, homeschool, daycare, and classroom activities.',
+        a: 'Yes. Every dinosaur coloring page on Clorzilla is completely free to download, photocopy, and print for home, homeschool, daycare, and classroom activities.',
       },
       {
         q: 'What paper sizes do the dinosaur PDFs support?',
@@ -48,7 +48,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   fantasy: {
-    metaTitle: 'Free Printable Unicorn & Fantasy Coloring Pages – 300 DPI PDFs | ColorWorld',
+    metaTitle: 'Free Printable Unicorn & Fantasy Coloring Pages – 300 DPI PDFs | Clorzilla',
     metaDescription:
       'Print free unicorn, fairy castle, and magic garden coloring pages in 300 DPI US Letter & A4 PDFs or paint online with zero sign-up.',
     leadIntro:
@@ -82,7 +82,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   holidays: {
-    metaTitle: 'Free Printable Holiday Coloring Pages – Christmas, Thanksgiving & More | ColorWorld',
+    metaTitle: 'Free Printable Holiday Coloring Pages – Christmas, Thanksgiving & More | Clorzilla',
     metaDescription:
       'Celebrate every season with free printable holiday coloring pages for Thanksgiving, Christmas, Easter, Halloween, Diwali, and New Year in 300 DPI PDF.',
     leadIntro:
@@ -99,7 +99,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     faqs: [
       {
         q: 'Can I print these holiday coloring pages for a classroom party?',
-        a: 'Absolutely. All ColorWorld seasonal sheets are free for personal, family, community, and classroom printing with no watermark and no sign-up required.',
+        a: 'Absolutely. All Clorzilla seasonal sheets are free for personal, family, community, and classroom printing with no watermark and no sign-up required.',
       },
       {
         q: 'How do I print an entire holiday pack at once?',
@@ -111,12 +111,12 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
       },
       {
         q: 'Can finished holiday coloring sheets be turned into cards or crafts?',
-        a: 'Yes! Printing at 50% scale (2 pages per sheet) on cardstock turns any ColorWorld holiday printable into a fold-over greeting card or party favor.',
+        a: 'Yes! Printing at 50% scale (2 pages per sheet) on cardstock turns any Clorzilla holiday printable into a fold-over greeting card or party favor.',
       },
     ],
   },
   animals: {
-    metaTitle: 'Free Printable Animal Coloring Pages – Ocean, Pets & Wildlife PDFs | ColorWorld',
+    metaTitle: 'Free Printable Animal Coloring Pages – Ocean, Pets & Wildlife PDFs | Clorzilla',
     metaDescription:
       'Download free printable animal coloring pages including adorable cats, ocean sea creatures, and woodland wildlife in crisp 300 DPI US Letter & A4 PDF.',
     leadIntro:
@@ -150,7 +150,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   space: {
-    metaTitle: 'Free Printable Space Coloring Pages – Rockets, Astronauts & Planets | ColorWorld',
+    metaTitle: 'Free Printable Space Coloring Pages – Rockets, Astronauts & Planets | Clorzilla',
     metaDescription:
       'Launch into creativity with free printable outer space coloring pages featuring rockets, astronauts, and solar system planets in 300 DPI PDF.',
     leadIntro:
@@ -184,7 +184,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   vehicles: {
-    metaTitle: 'Free Printable Vehicle Coloring Pages – Race Cars, Fire Trucks & More | ColorWorld',
+    metaTitle: 'Free Printable Vehicle Coloring Pages – Race Cars, Fire Trucks & More | Clorzilla',
     metaDescription:
       'Print free vehicle coloring pages including fast race cars, rescue fire trucks, and big wheels in high-resolution 300 DPI US Letter & A4 PDF.',
     leadIntro:
@@ -218,7 +218,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   mandalas: {
-    metaTitle: 'Free Printable Mandala Coloring Pages – Botanical & Geometric PDFs | ColorWorld',
+    metaTitle: 'Free Printable Mandala Coloring Pages – Botanical & Geometric PDFs | Clorzilla',
     metaDescription:
       'Unwind with free printable mandala coloring pages featuring symmetrical floral, botanical, and geometric patterns in 300 DPI US Letter & A4 PDF.',
     leadIntro:
@@ -252,7 +252,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   worksheets: {
-    metaTitle: 'Free Printable Worksheets – Line Tracing, Alphabet & Matching PDFs | ColorWorld',
+    metaTitle: 'Free Printable Worksheets – Line Tracing, Alphabet & Matching PDFs | Clorzilla',
     metaDescription:
       'Download free preschool and kindergarten printable worksheets for line tracing, alphabet practice, letter mapping, and word tracking in 300 DPI PDF.',
     leadIntro:
@@ -263,7 +263,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
     extendedGuide: [
       'For crisp classroom photocopies and home practice folders, choose US Letter or A4 above and print at 100% or "Fit to Printable Area" in standard black-and-white mode. Slipping printed tracing and alphabet sheets inside clear dry-erase sleeves lets young learners practice letters and lines repeatedly with wipe-off markers while saving paper.',
-      'Beyond paper printing, every ColorWorld worksheet works inside our interactive Color Online studio, complete with dedicated learning tools—straight tracing lines, mapping arrows, circle-the-answer loops, and translucent word-tracking highlighters in solid, dashed, or dotted strokes. Students on school Chromebooks or home tablets can complete matching and tracing exercises interactively.',
+      'Beyond paper printing, every Clorzilla worksheet works inside our interactive Color Online studio, complete with dedicated learning tools—straight tracing lines, mapping arrows, circle-the-answer loops, and translucent word-tracking highlighters in solid, dashed, or dotted strokes. Students on school Chromebooks or home tablets can complete matching and tracing exercises interactively.',
       'Click "Download All Pages as 1 PDF" to export a complete morning-work booklet with a cover page, or click "+ Add All" on any sub-category to combine worksheets with reward coloring pages inside your Print Set.',
     ],
     faqs: [
@@ -286,7 +286,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   calendars: {
-    metaTitle: 'Free Printable Coloring Calendars – Monthly Planners & Charts PDFs | ColorWorld',
+    metaTitle: 'Free Printable Coloring Calendars – Monthly Planners & Charts PDFs | Clorzilla',
     metaDescription:
       'Download free printable coloring calendars and monthly planners in 300 DPI US Letter and A4 PDFs for kids, families, and classrooms.',
     leadIntro:
@@ -316,7 +316,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     ],
   },
   teachers: {
-    metaTitle: 'Free Printable Coloring Pages for Teachers – Classroom Packs & Awards | ColorWorld',
+    metaTitle: 'Free Printable Coloring Pages for Teachers – Classroom Packs & Awards | Clorzilla',
     metaDescription:
       'Free classroom-ready printable coloring pages, student award certificates, and no-prep activity packs in crisp 300 DPI US Letter & A4 PDF.',
     leadIntro:
@@ -326,8 +326,8 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
       'There are never login walls, paywalls, or watermarks—choose US Letter or A4 above, click "Download All Pages as 1 PDF" to print an instant substitute-teacher or fast-finisher packet, or add favorite sheets into a custom Print Set.',
     ],
     extendedGuide: [
-      'Every educator printable on ColorWorld is engineered for fast, economical school photocopying at 300 DPI on US Letter and A4 trays. For student award certificates and Friday celebration ribbons, printing on 65–80 lb white or pastel cardstock creates keepsakes students love taking home to share with families.',
-      'Teachers use this collection to stock indoor-recess bins, substitute teacher folders, morning-work stations, and quiet early-finisher binders. Pair award certificates with seasonal holiday coloring pages or tracing worksheets by clicking "+ Add Entire Category to Print Set" and mixing pages from any theme on ColorWorld.',
+      'Every educator printable on Clorzilla is engineered for fast, economical school photocopying at 300 DPI on US Letter and A4 trays. For student award certificates and Friday celebration ribbons, printing on 65–80 lb white or pastel cardstock creates keepsakes students love taking home to share with families.',
+      'Teachers use this collection to stock indoor-recess bins, substitute teacher folders, morning-work stations, and quiet early-finisher binders. Pair award certificates with seasonal holiday coloring pages or tracing worksheets by clicking "+ Add Entire Category to Print Set" and mixing pages from any theme on Clorzilla.',
       'Schools using Chromebooks or shared iPads can also open any sheet in Color Online for zero-paper digital art stations with no student account creation required.',
     ],
     faqs: [
@@ -365,8 +365,8 @@ export function getCategorySeoContent(
     const subLower = subcategoryLabel.toLowerCase();
     return {
       ...existing,
-      metaTitle: `Free Printable ${subcategoryLabel} (${cleanLabel}) Coloring Pages | ColorWorld`,
-      metaDescription: `Download and print ${sheetCount > 0 ? `${sheetCount} ` : ''}free ${subLower} ${lower} coloring pages in 300 DPI US Letter & A4 PDF, or color online instantly on ColorWorld.`,
+      metaTitle: `Free Printable ${subcategoryLabel} (${cleanLabel}) Coloring Pages | Clorzilla`,
+      metaDescription: `Download and print ${sheetCount > 0 ? `${sheetCount} ` : ''}free ${subLower} ${lower} coloring pages in 300 DPI US Letter & A4 PDF, or color online instantly on Clorzilla.`,
       leadIntro: `Explore free printable ${subLower} coloring pages from our ${lower} collection—ready in crisp 300 DPI US Letter and A4 PDF formats or interactive online coloring.`,
       headerIntroParagraphs: [
         `Browse our curated ${subLower} coloring pages inside the ${cleanLabel} collection, thoughtfully drawn with clean black outlines suited for toddlers, elementary kids, parents, and teachers. Every sheet lists its difficulty level and age recommendation so you can find the perfect match quickly.`,
@@ -379,8 +379,8 @@ export function getCategorySeoContent(
   const scopeLower = scopeTitle.toLowerCase();
 
   return {
-    metaTitle: `Free Printable ${scopeTitle} Coloring Pages – 300 DPI PDFs | ColorWorld`,
-    metaDescription: `Download and print ${sheetCount > 0 ? `${sheetCount} ` : ''}free ${scopeLower} coloring pages in crisp 300 DPI US Letter & A4 PDFs, or color online instantly on ColorWorld.`,
+    metaTitle: `Free Printable ${scopeTitle} Coloring Pages – 300 DPI PDFs | Clorzilla`,
+    metaDescription: `Download and print ${sheetCount > 0 ? `${sheetCount} ` : ''}free ${scopeLower} coloring pages in crisp 300 DPI US Letter & A4 PDFs, or color online instantly on Clorzilla.`,
     leadIntro: `Browse our curated collection of free printable ${scopeLower} coloring pages, prepared with crisp 300 DPI black outlines ready for US Letter and A4 home printing or instant online coloring.`,
     headerIntroParagraphs: [
       `Explore our curated collection of free printable ${scopeLower} coloring pages designed for kids, parents, and teachers. Every sheet features clean, high-contrast black outlines on a crisp white background, with difficulty ratings and age ranges to help you pick designs suited for toddlers, elementary kids, or older artists.`,
@@ -394,7 +394,7 @@ export function getCategorySeoContent(
     faqs: [
       {
         q: `Are these ${scopeLower} coloring pages free to download and print?`,
-        a: `Yes. Every ${scopeLower} coloring sheet on ColorWorld is 100% free for personal, home, and classroom printing with no sign-up required.`,
+        a: `Yes. Every ${scopeLower} coloring sheet on Clorzilla is 100% free for personal, home, and classroom printing with no sign-up required.`,
       },
       {
         q: 'What print quality and paper sizes are included?',

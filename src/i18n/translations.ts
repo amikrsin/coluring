@@ -226,7 +226,7 @@ const EN: TranslationDictionary = {
     resources: 'Platform & Edge',
     deployGuide: 'Cloudflare R2 Deploy Guide',
     sitemap: 'Multilingual Sitemap',
-    copyright: 'ColorWorld. Free for personal, family, and classroom printing.',
+    copyright: 'Clorzilla. Free for personal, family, and classroom printing.',
   },
 };
 

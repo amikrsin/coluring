@@ -112,7 +112,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
       (pdfHref.startsWith('/') && !pdfHref.startsWith('/cdn/pdfs/')));
 
   const handleDownloadFreePdf = async () => {
-    const fileName = `colorworld-${sheet.id}-${paperSize}.pdf`;
+    const fileName = `clorzilla-${sheet.id}-${paperSize}.pdf`;
 
     if (isRemoteOrStaticPdf) {
       setDownloadingPdf(true);

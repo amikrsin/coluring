@@ -396,7 +396,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <Palette className="w-4 h-4 text-white" />
             </span>
             <span className="text-base font-extrabold tracking-tight whitespace-nowrap">
-              ColorWorld
+              Clorzilla
             </span>
           </button>
           <span className="text-white/30 hidden sm:inline">/</span>

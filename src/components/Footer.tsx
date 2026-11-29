@@ -33,7 +33,7 @@ export const Footer: React.FC<FooterProps> = ({
             <span className="w-8 h-8 rounded-lg bg-[#E63946] flex items-center justify-center">
               <Palette className="w-5 h-5 text-white" />
             </span>
-            <span className="text-xl font-extrabold tracking-tight">ColorWorld</span>
+            <span className="text-xl font-extrabold tracking-tight">Clorzilla</span>
           </button>
           <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
             {t.footer.tagline}
@@ -66,7 +66,7 @@ export const Footer: React.FC<FooterProps> = ({
               onClick={() => onNavigate('/about')}
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              About ColorWorld
+              About Clorzilla
             </button>
             <button
               type="button"

@@ -167,12 +167,12 @@ export async function buildAndDownloadCategoryPdfPack(params: {
   const fontRegular = await mergedPdf.embedFont(StandardFonts.Helvetica);
 
   const cleanCollectionTitle = sanitizePdfWinAnsi(collectionTitle);
-  mergedPdf.setTitle(`ColorWorld - ${cleanCollectionTitle} Coloring Pack`);
+  mergedPdf.setTitle(`Clorzilla - ${cleanCollectionTitle} Coloring Pack`);
   mergedPdf.setSubject(
     `Free printable ${cleanCollectionTitle} coloring pages (${sheets.length} pages)`
   );
-  mergedPdf.setCreator('ColorWorld');
-  mergedPdf.setProducer('ColorWorld Static PDF Bundler');
+  mergedPdf.setCreator('Clorzilla');
+  mergedPdf.setProducer('Clorzilla Static PDF Bundler');
 
   // 1. Clean Printable Cover / Title Page
   const coverPage = mergedPdf.addPage([paper.width, paper.height]);
@@ -199,7 +199,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
   });
 
   // Brand kicker
-  coverPage.drawText('COLORWORLD  |  FREE PRINTABLE COLORING PACK', {
+  coverPage.drawText('CLORZILLA  |  FREE PRINTABLE COLORING PACK', {
     x: margin,
     y: stripeY - 34,
     size: 10,
@@ -317,7 +317,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
     color: rgb(0.86, 0.89, 0.92),
   });
   coverPage.drawText(
-    'ColorWorld  |  Free for Personal, Home & Classroom Printing  |  Print Tip: Select "Fit to Page" for clean margins.',
+    'Clorzilla  |  Free for Personal, Home & Classroom Printing  |  Print Tip: Select "Fit to Page" for clean margins.',
     {
       x: margin,
       y: 44,
@@ -409,7 +409,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
       });
 
       page.drawText(
-        sanitizePdfWinAnsi(`ColorWorld  |  Free Printable  |  ${paper.label}`),
+        sanitizePdfWinAnsi(`Clorzilla  |  Free Printable  |  ${paper.label}`),
         {
           x: pageMarginX,
           y: 16,
@@ -426,7 +426,7 @@ export async function buildAndDownloadCategoryPdfPack(params: {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `colorworld-${slugify(collectionTitle) || 'coloring'}-pack-${paperSize}.pdf`;
+  a.download = `clorzilla-${slugify(collectionTitle) || 'coloring'}-pack-${paperSize}.pdf`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

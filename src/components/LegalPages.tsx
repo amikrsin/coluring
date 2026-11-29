@@ -65,7 +65,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
           className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to ColorWorld</span>
+          <span>Back to Clorzilla</span>
         </button>
 
         <nav aria-label="Legal and trust pages" className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-bold">
@@ -98,7 +98,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               Privacy Policy
             </h1>
             <p className="mt-2 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed max-w-3xl">
-              ColorWorld is built to be a safe, frictionless printable coloring library for families, parents, and teachers. We believe downloading a coloring sheet should never require creating an account or handing over personal information.
+              Clorzilla is built to be a safe, frictionless printable coloring library for families, parents, and teachers. We believe downloading a coloring sheet should never require creating an account or handing over personal information.
             </p>
           </header>
 
@@ -107,7 +107,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               1. No User Accounts or Personal Data Collection
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              ColorWorld does not require user registration, logins, email addresses, or profiles to browse, color online, or download PDF coloring pages. We do not knowingly collect, store, or sell personal information from adults or children under the age of 13 (COPPA / GDPR-K compliant).
+              Clorzilla does not require user registration, logins, email addresses, or profiles to browse, color online, or download PDF coloring pages. We do not knowingly collect, store, or sell personal information from adults or children under the age of 13 (COPPA / GDPR-K compliant).
             </p>
           </section>
 
@@ -125,7 +125,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               3. Advertising &amp; Third-Party Cookies (Google AdSense)
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              To keep all coloring pages 100% free to download and print, ColorWorld displays advertisements served by third-party ad networks, including <strong>Google AdSense</strong>. Third-party vendors, including Google, use cookies or similar identifiers to serve ads based on a visitor&apos;s prior visits to this website or other websites on the internet.
+              To keep all coloring pages 100% free to download and print, Clorzilla displays advertisements served by third-party ad networks, including <strong>Google AdSense</strong>. Third-party vendors, including Google, use cookies or similar identifiers to serve ads based on a visitor&apos;s prior visits to this website or other websites on the internet.
             </p>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
               Google&apos;s use of advertising cookies enables it and its partners to serve relevant ads to our users. You may opt out of personalized advertising at any time by visiting{' '}
@@ -163,7 +163,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               4. Edge Hosting &amp; Security Logs
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              ColorWorld is served statically via Cloudflare Pages and Cloudflare R2 content delivery infrastructure. Like standard web hosting providers, Cloudflare may process transient network metadata (such as IP addresses and HTTP request headers) solely to prevent abuse, mitigate DDoS traffic, and deliver fast page loads.
+              Clorzilla is served statically via Cloudflare Pages and Cloudflare R2 content delivery infrastructure. Like standard web hosting providers, Cloudflare may process transient network metadata (such as IP addresses and HTTP request headers) solely to prevent abuse, mitigate DDoS traffic, and deliver fast page loads.
             </p>
           </section>
 
@@ -180,7 +180,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               >
                 Contact Page
               </button>{' '}
-              or email <a href="mailto:privacy@colorworld.app" className="font-mono text-xs text-[#0F1E36] dark:text-white underline">privacy@colorworld.app</a>.
+              or email <a href="mailto:privacy@clorzilla.app" className="font-mono text-xs text-[#0F1E36] dark:text-white underline">privacy@clorzilla.app</a>.
             </p>
           </section>
         </article>
@@ -198,7 +198,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               Terms of Use
             </h1>
             <p className="mt-2 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed max-w-3xl">
-              By accessing or downloading printable PDFs and coloring sheets from ColorWorld, you agree to the clear, family-friendly usage terms below.
+              By accessing or downloading printable PDFs and coloring sheets from Clorzilla, you agree to the clear, family-friendly usage terms below.
             </p>
           </header>
 
@@ -207,7 +207,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               1. Permitted Personal, Home &amp; Classroom Use
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              All coloring pages, worksheets, calendars, and activity packs published on ColorWorld are free for <strong>non-commercial personal, family, home, homeschool, library, daycare, and classroom educational use</strong>. Parents, teachers, and educators are welcome to download, print, and photocopy multiple copies for students and family activities at no cost.
+              All coloring pages, worksheets, calendars, and activity packs published on Clorzilla are free for <strong>non-commercial personal, family, home, homeschool, library, daycare, and classroom educational use</strong>. Parents, teachers, and educators are welcome to download, print, and photocopy multiple copies for students and family activities at no cost.
             </p>
           </section>
 
@@ -216,7 +216,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               2. Prohibited Commercial Redistribution
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              You may <strong>not</strong> sell, resell, license, bundle into commercial coloring books (including Amazon KDP, Etsy, or Teachers Pay Teachers digital downloads), mirror on competing websites, or redistribute ColorWorld PDFs or line-art images for commercial gain without prior written permission.
+              You may <strong>not</strong> sell, resell, license, bundle into commercial coloring books (including Amazon KDP, Etsy, or Teachers Pay Teachers digital downloads), mirror on competing websites, or redistribute Clorzilla PDFs or line-art images for commercial gain without prior written permission.
             </p>
           </section>
 
@@ -225,7 +225,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               3. Sharing &amp; Linking Policy
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              Teachers, bloggers, and parents are welcome to share links directly to ColorWorld category or coloring pack pages. Please do not hotlink directly to raw PDF or image asset URLs or re-upload our files onto third-party file hosts.
+              Teachers, bloggers, and parents are welcome to share links directly to Clorzilla category or coloring pack pages. Please do not hotlink directly to raw PDF or image asset URLs or re-upload our files onto third-party file hosts.
             </p>
           </section>
 
@@ -234,7 +234,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               4. Availability &amp; Disclaimer
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              ColorWorld provides all printable PDFs and browser-based coloring tools &ldquo;as is&rdquo; without warranties of any kind. We continuously review our print formatting for crisp 300 DPI output on US Letter and A4 printers, and reserve the right to update or remove sheets at any time.
+              Clorzilla provides all printable PDFs and browser-based coloring tools &ldquo;as is&rdquo; without warranties of any kind. We continuously review our print formatting for crisp 300 DPI output on US Letter and A4 printers, and reserve the right to update or remove sheets at any time.
             </p>
           </section>
         </article>
@@ -252,7 +252,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               DMCA Copyright &amp; Takedown Policy
             </h1>
             <p className="mt-2 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed max-w-3xl">
-              ColorWorld respects the intellectual property rights of artists, illustrators, and copyright owners. We respond promptly to valid takedown notices submitted under the Digital Millennium Copyright Act (17 U.S.C. § 512).
+              Clorzilla respects the intellectual property rights of artists, illustrators, and copyright owners. We respond promptly to valid takedown notices submitted under the Digital Millennium Copyright Act (17 U.S.C. § 512).
             </p>
           </header>
 
@@ -261,18 +261,18 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               How to Submit a DMCA Takedown Notice
             </h2>
             <p className="text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              If you believe that any coloring page, preview image, or printable PDF hosted on ColorWorld infringes your copyright, please email our designated Copyright Agent at{' '}
+              If you believe that any coloring page, preview image, or printable PDF hosted on Clorzilla infringes your copyright, please email our designated Copyright Agent at{' '}
               <a
-                href="mailto:dmca@colorworld.app"
+                href="mailto:dmca@clorzilla.app"
                 className="font-mono font-bold text-[#E63946] hover:underline"
               >
-                dmca@colorworld.app
+                dmca@clorzilla.app
               </a>{' '}
               with the following required information:
             </p>
             <ol className="list-decimal pl-5 space-y-2 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
               <li>Identification of the copyrighted work claimed to have been infringed.</li>
-              <li>The exact ColorWorld URL(s) of the page or printable PDF you request removed.</li>
+              <li>The exact Clorzilla URL(s) of the page or printable PDF you request removed.</li>
               <li>Your full name, organization (if applicable), mailing address, telephone number, and email address.</li>
               <li>
                 A statement that you have a good-faith belief that the disputed use is not authorized by the copyright owner, its agent, or the law.
@@ -301,13 +301,13 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
           <header className="border-b border-[#E2E8F0] dark:border-slate-800 pb-6">
             <div className="flex items-center gap-2 text-xs font-extrabold text-[#E63946]">
               <Palette className="w-4 h-4" />
-              <span>About ColorWorld</span>
+              <span>About Clorzilla</span>
             </div>
             <h1 className="mt-2 text-3xl sm:text-4xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
               Crisp, Free Printable Coloring Pages for Every Home &amp; Classroom
             </h1>
             <p className="mt-3 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed max-w-3xl">
-              ColorWorld was created to solve a simple frustration every parent and teacher knows: trying to print a quick coloring page only to hit login walls, blurry low-resolution images, or broken page margins.
+              Clorzilla was created to solve a simple frustration every parent and teacher knows: trying to print a quick coloring page only to hit login walls, blurry low-resolution images, or broken page margins.
             </p>
           </header>
 
@@ -377,7 +377,7 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
               <span>Get in Touch</span>
             </div>
             <h1 className="mt-2 text-3xl sm:text-4xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
-              Contact ColorWorld
+              Contact Clorzilla
             </h1>
             <p className="mt-2 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed max-w-2xl">
               Have a request for a new coloring theme, a classroom pack suggestion, a printing question, or a copyright inquiry? Send us a note below.
@@ -395,14 +395,14 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                   <p className="text-sm text-[#334155] dark:text-slate-300 leading-relaxed">
                     Thank you, <strong>{contactName}</strong>. You can also send your message directly via your email client to{' '}
                     <a
-                      href={`mailto:hello@colorworld.app?subject=${encodeURIComponent(
-                        `[ColorWorld] ${contactTopic}`
+                      href={`mailto:hello@clorzilla.app?subject=${encodeURIComponent(
+                        `[Clorzilla] ${contactTopic}`
                       )}&body=${encodeURIComponent(
                         `From: ${contactName} (${contactEmail})\n\n${contactMessage}`
                       )}`}
                       className="font-bold text-[#E63946] underline"
                     >
-                      hello@colorworld.app
+                      hello@clorzilla.app
                     </a>{' '}
                     for fastest email delivery.
                   </p>
@@ -509,10 +509,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                     General Support &amp; Requests
                   </div>
                   <a
-                    href="mailto:hello@colorworld.app"
+                    href="mailto:hello@clorzilla.app"
                     className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
                   >
-                    hello@colorworld.app
+                    hello@clorzilla.app
                   </a>
                 </div>
                 <div>
@@ -520,10 +520,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                     Educators &amp; Schools
                   </div>
                   <a
-                    href="mailto:teachers@colorworld.app"
+                    href="mailto:teachers@clorzilla.app"
                     className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
                   >
-                    teachers@colorworld.app
+                    teachers@clorzilla.app
                   </a>
                 </div>
                 <div>
@@ -531,10 +531,10 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({
                     Copyright &amp; DMCA Agent
                   </div>
                   <a
-                    href="mailto:dmca@colorworld.app"
+                    href="mailto:dmca@clorzilla.app"
                     className="font-mono text-xs font-bold text-[#0F1E36] dark:text-white hover:text-[#E63946]"
                   >
-                    dmca@colorworld.app
+                    dmca@clorzilla.app
                   </a>
                 </div>
               </div>

@@ -158,7 +158,7 @@ export class ErrorOverlay extends BaseElement {}
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`ColorWorld server running on http://localhost:${PORT}`);
+    console.log(`Clorzilla server running on http://localhost:${PORT}`);
   });
 }
 

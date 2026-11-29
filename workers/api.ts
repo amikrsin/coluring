@@ -1001,7 +1001,7 @@ export async function handleEdgeRequest(
               : {
                   contentType: 'application/pdf',
                   cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
-                  contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
+                  contentDisposition: `attachment; filename="clorzilla-${slug}.pdf"`,
                 },
         });
       } catch {
@@ -1110,7 +1110,7 @@ export async function handleEdgeRequest(
         httpMetadata: {
           contentType: 'application/pdf',
           cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
-          contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
+          contentDisposition: `attachment; filename="clorzilla-${slug}.pdf"`,
         },
       });
     } catch {
@@ -1184,7 +1184,7 @@ export async function handleEdgeRequest(
       const paperSize = pdfMatch[1].toLowerCase() as PaperSize;
       const sheetId = pdfMatch[2];
       const sheet = SEED_SHEETS.find((s) => s.id === sheetId);
-      const title = sheet ? sheet.title.en : 'ColorWorld Printable Sheet';
+      const title = sheet ? sheet.title.en : 'Clorzilla Printable Sheet';
       const pdfBytes = generateColoringPdfBytes(sheetId, title, paperSize);
       const pdfBuffer = pdfBytes.buffer.slice(
         pdfBytes.byteOffset,
@@ -1195,10 +1195,10 @@ export async function handleEdgeRequest(
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="colorworld-${sheetId}-${paperSize}.pdf"`,
+          'Content-Disposition': `attachment; filename="clorzilla-${sheetId}-${paperSize}.pdf"`,
           'Cache-Control': 'public, max-age=31536000, immutable',
           'Access-Control-Allow-Origin': '*',
-          'X-ColorWorld-Storage': env.COLORING_BUCKET ? 'r2-fallback-vector' : 'edge-vector-pdf',
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     }

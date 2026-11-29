@@ -54,7 +54,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
             <Cookie className="w-4 h-4" />
           </span>
           <p className="text-xs sm:text-[13px] text-[#334155] dark:text-slate-300 leading-relaxed">
-            ColorWorld stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our{' '}
+            Clorzilla stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our{' '}
             <button
               type="button"
               onClick={onOpenPrivacyPolicy}

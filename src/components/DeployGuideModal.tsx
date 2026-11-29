@@ -7,20 +7,20 @@ interface DeployGuideModalProps {
 }
 
 const CLI_SNIPPET = `# 1. Create R2 Bucket, D1 Database & KV Namespace
-npx wrangler r2 bucket create colorworld-assets
-npx wrangler d1 create colorworld-db
+npx wrangler r2 bucket create clorzilla-assets
+npx wrangler d1 create clorzilla-db
 npx wrangler kv namespace create COLORING_KV
 
 # 2. Apply D1 SQL schema
-npx wrangler d1 execute colorworld-db --remote --file=./schema.sql
+npx wrangler d1 execute clorzilla-db --remote --file=./schema.sql
 
 # 3. Upload PDFs & line-art to R2 (matching /cdn/* keys)
-npx wrangler r2 object put colorworld-assets/pdfs/a4/dino-trex.pdf --file=./dino-trex-a4.pdf
+npx wrangler r2 object put clorzilla-assets/pdfs/a4/dino-trex.pdf --file=./dino-trex-a4.pdf
 
 # 4. Generate multilingual sitemap & deploy to Cloudflare Pages
 npm run sitemap
 npm run build
-npx wrangler pages deploy dist --project-name=colorworld`;
+npx wrangler pages deploy dist --project-name=clorzilla`;
 
 export const DeployGuideModal: React.FC<DeployGuideModalProps> = ({ open, onClose }) => {
   const [copied, setCopied] = useState(false);

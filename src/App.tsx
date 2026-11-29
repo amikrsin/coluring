@@ -95,29 +95,29 @@ const LEGAL_SLUGS = new Set<LegalPageSlug>([
 
 const LEGAL_SEO_META: Record<LegalPageSlug, { title: string; description: string }> = {
   'privacy-policy': {
-    title: 'Privacy Policy – ColorWorld Free Printable Coloring Pages',
+    title: 'Privacy Policy – Clorzilla Free Printable Coloring Pages',
     description:
-      'ColorWorld collects no personal accounts or logins. Print Set selections stay in your browser localStorage, and third-party ad networks like Google AdSense may use cookies.',
+      'Clorzilla collects no personal accounts or logins. Print Set selections stay in your browser localStorage, and third-party ad networks like Google AdSense may use cookies.',
   },
   'terms-of-use': {
-    title: 'Terms of Use – ColorWorld Free Printable Coloring Pages',
+    title: 'Terms of Use – Clorzilla Free Printable Coloring Pages',
     description:
-      'All ColorWorld coloring pages and worksheets are free for personal, home, and classroom printing. Commercial redistribution or resale is prohibited.',
+      'All Clorzilla coloring pages and worksheets are free for personal, home, and classroom printing. Commercial redistribution or resale is prohibited.',
   },
   dmca: {
-    title: 'DMCA & Copyright Policy – ColorWorld',
+    title: 'DMCA & Copyright Policy – Clorzilla',
     description:
-      'Read ColorWorld copyright ownership information and how to submit a formal DMCA takedown notice.',
+      'Read Clorzilla copyright ownership information and how to submit a formal DMCA takedown notice.',
   },
   about: {
-    title: 'About ColorWorld – Free 300 DPI Printable Coloring Pages',
+    title: 'About Clorzilla – Free 300 DPI Printable Coloring Pages',
     description:
-      'Learn about ColorWorld’s mission to deliver free 300 DPI printable coloring pages, worksheets, and browser-based online coloring for families and classrooms.',
+      'Learn about Clorzilla’s mission to deliver free 300 DPI printable coloring pages, worksheets, and browser-based online coloring for families and classrooms.',
   },
   contact: {
-    title: 'Contact ColorWorld – Support, Requests & Inquiries',
+    title: 'Contact Clorzilla – Support, Requests & Inquiries',
     description:
-      'Get in touch with the ColorWorld team for coloring sheet requests, classroom questions, bug reports, or copyright inquiries.',
+      'Get in touch with the Clorzilla team for coloring sheet requests, classroom questions, bug reports, or copyright inquiries.',
   },
 };
 
@@ -590,8 +590,8 @@ export default function App() {
   const seoMeta = useMemo(() => {
     if (route.view === 'admin') {
       return {
-        title: 'Admin Catalog Manager | ColorWorld',
-        description: 'Manage ColorWorld coloring pages, categories, and Cloudflare R2 assets.',
+        title: 'Admin Catalog Manager | Clorzilla',
+        description: 'Manage Clorzilla coloring pages, categories, and Cloudflare R2 assets.',
         path: '/admin',
       };
     }
@@ -608,7 +608,7 @@ export default function App() {
     if (route.view === 'sheet' && activeSheet) {
       const sheetTitle = getText(activeSheet.title, locale);
       const rawDesc = getText(activeSheet.description, locale);
-      const seoDesc = `${rawDesc} Download as a free 300 DPI US Letter & A4 PDF, print directly, or color online on ColorWorld.`.slice(
+      const seoDesc = `${rawDesc} Download as a free 300 DPI US Letter & A4 PDF, print directly, or color online on Clorzilla.`.slice(
         0,
         158
       );
@@ -645,7 +645,7 @@ export default function App() {
       });
 
       return {
-        title: `${sheetTitle} – Free Printable PDF Coloring Page | ColorWorld`,
+        title: `${sheetTitle} – Free Printable PDF Coloring Page | Clorzilla`,
         description: seoDesc,
         path: `/page/${activeSheet.id}`,
         jsonLd: {
@@ -671,7 +671,7 @@ export default function App() {
     }
 
     if (route.view === 'pack' && activePack) {
-      const title = `${getText(activePack.title, locale)} – Free Printable PDF | ColorWorld`;
+      const title = `${getText(activePack.title, locale)} – Free Printable PDF | Clorzilla`;
       const desc = getText(activePack.seoIntro, locale).slice(0, 158);
       return {
         title,
@@ -764,7 +764,7 @@ export default function App() {
 
     if (route.view === 'top') {
       return {
-        title: 'Top Printable Coloring Pages – Most Popular 300 DPI PDFs | ColorWorld',
+        title: 'Top Printable Coloring Pages – Most Popular 300 DPI PDFs | Clorzilla',
         description:
           'Browse the most popular free printable coloring pages for kids and adults in crisp 300 DPI US Letter and A4 PDF formats.',
         path: `/${locale}/top`,
@@ -773,7 +773,7 @@ export default function App() {
 
     if (route.view === 'trending') {
       return {
-        title: 'Trending Coloring Pages This Week – Free Printable PDFs | ColorWorld',
+        title: 'Trending Coloring Pages This Week – Free Printable PDFs | Clorzilla',
         description:
           'Discover trending printable coloring packs and seasonal activity sheets ready to print in 300 DPI or color online for free.',
         path: `/${locale}/trending`,
@@ -783,22 +783,22 @@ export default function App() {
     if (route.view === 'search') {
       return {
         title: route.query
-          ? `Search "${route.query}" Coloring Pages | ColorWorld`
-          : 'Search Free Coloring Pages | ColorWorld',
+          ? `Search "${route.query}" Coloring Pages | Clorzilla`
+          : 'Search Free Coloring Pages | Clorzilla',
         description:
-          'Search hundreds of free printable 300 DPI coloring sheets, worksheets, and seasonal packs on ColorWorld.',
+          'Search hundreds of free printable 300 DPI coloring sheets, worksheets, and seasonal packs on Clorzilla.',
         path: `/${locale}/search${route.query ? `?q=${encodeURIComponent(route.query)}` : ''}`,
       };
     }
 
     return {
-      title: 'ColorWorld – Free Printable Coloring Pages & Color Online',
+      title: 'Clorzilla – Free Printable Coloring Pages & Color Online',
       description: t.hero.subtitle,
       path: `/${locale}/`,
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebSite',
-        name: 'ColorWorld',
+        name: 'Clorzilla',
         inLanguage: locale,
         potentialAction: {
           '@type': 'SearchAction',
