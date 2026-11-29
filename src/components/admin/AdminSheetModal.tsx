@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AdminCatalogSheet, AdminCategoryItem } from '../../types';
 import { generateR2Links, slugify } from '../../data/catalog-store';
+import { buildStarterEditorialDraft, countWords } from '../../data/sheet-editorial';
 import { getLineArtDataUri } from '../../data/line-art';
 import {
   ConvertedColoringAssets,
@@ -92,6 +93,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
   const [pdfUrl, setPdfUrl] = useState('');
   const [pdfLetterUrl, setPdfLetterUrl] = useState('');
   const [seoDescription, setSeoDescription] = useState('');
+  const [editorialContent, setEditorialContent] = useState('');
   const [tagsInput, setTagsInput] = useState('');
 
   // Drag & Drop + Browser Conversion + Direct R2 Upload state
@@ -158,6 +160,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       setPdfUrl(editingSheet.pdfUrl);
       setPdfLetterUrl(editingSheet.pdfLetterUrl || editingSheet.pdfUrl);
       setSeoDescription(editingSheet.seoDescription);
+      setEditorialContent(editingSheet.editorialContent || '');
       setTagsInput(editingSheet.tags.join(', '));
       setR2Filename(editingSheet.slug);
     } else {
@@ -177,6 +180,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       setPdfUrl('');
       setPdfLetterUrl('');
       setSeoDescription('');
+      setEditorialContent('');
       setTagsInput('');
       setR2Filename('');
     }
@@ -521,6 +525,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       seoDescription:
         seoDescription.trim() ||
         `Free printable ${cleanTitle} coloring page in A4 and US Letter PDF.`,
+      editorialContent: editorialContent.trim() || undefined,
       tags: tags.length > 0 ? tags : [finalCatId, cleanSlug],
       views: editingSheet?.views ?? 150,
       upvotes: editingSheet?.upvotes ?? 18,
@@ -542,6 +547,28 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
     uploadStage === 'uploading-pdf';
 
   const stageInfo = STAGE_PROGRESS[uploadStage];
+  const editorialWordCount = countWords(editorialContent);
+
+  const handleGenerateEditorialDraft = () => {
+    const activeCatLabel = creatingCategory
+      ? newCategoryName.trim() || 'Coloring'
+      : selectedCategoryObj?.label || category;
+    const activeSubLabel = creatingSubcat ? newSubcatName.trim() : subcategory;
+    const draft = buildStarterEditorialDraft({
+      title: title.trim() || 'Printable Coloring Page',
+      category: activeCategorySlug,
+      categoryLabel: activeCatLabel,
+      subcategory: activeSubLabel,
+      difficulty,
+      ageRange: ageRange.trim() || '4–10 yrs',
+      description: seoDescription.trim(),
+      tags: tagsInput
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+    });
+    setEditorialContent(draft);
+  };
 
   const livePreviewSrc =
     convertedAssets?.previewObjectUrl ||
@@ -1147,19 +1174,65 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
             </button>
           </div>
 
-          {/* 6. SEO Description & Tags */}
-          <div className="space-y-3">
+          {/* 6. SEO Description, Editorial Page Guide (150-300 words) & Tags */}
+          <div className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#475569] dark:text-slate-300 mb-1">
-                SEO Meta Description
+                SEO Meta Description (Short summary for search snippets)
               </label>
               <textarea
                 rows={2}
                 value={seoDescription}
                 onChange={(e) => setSeoDescription(e.target.value)}
-                placeholder="Write a concise 1–2 sentence printable coloring page description..."
+                placeholder="Write a concise 1–2 sentence printable coloring page summary..."
                 className="w-full p-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-sm text-[#0F1E36] dark:text-white resize-none"
               />
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="admin-editorial-content"
+                  className="text-xs font-bold text-[#475569] dark:text-slate-300"
+                >
+                  Page Guide &amp; Descriptive Copy (150–300 words for SEO &amp; AdSense)
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`text-[11px] font-bold tabular-nums ${
+                      editorialWordCount >= 140
+                        ? 'text-[#15803D] dark:text-emerald-300'
+                        : editorialWordCount > 0
+                        ? 'text-[#B45309] dark:text-amber-300'
+                        : 'text-[#64748B] dark:text-slate-400'
+                    }`}
+                  >
+                    {editorialWordCount} words
+                    {editorialWordCount >= 140
+                      ? ' · SEO ready'
+                      : ' · Target 150–300'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGenerateEditorialDraft}
+                    className="h-7 px-2.5 rounded-lg bg-[#2A9D8F]/12 hover:bg-[#2A9D8F]/20 border border-[#2A9D8F]/35 text-[#115E59] dark:text-teal-300 text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span>Auto-Draft 200 Words</span>
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="admin-editorial-content"
+                rows={6}
+                value={editorialContent}
+                onChange={(e) => setEditorialContent(e.target.value)}
+                placeholder="Add 150–300 words of practical context shown on this coloring page: recommended ages, fine-motor or classroom learning goals, color palette ideas, and A4 / US Letter printing tips. Separate paragraphs with a blank line."
+                className="w-full p-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-sm text-[#0F1E36] dark:text-white leading-relaxed resize-y"
+              />
+              <p className="mt-1 text-[11px] text-[#64748B] dark:text-slate-400">
+                Appears directly on the public coloring page below the preview. Leave blank to display an automatic tailored guide, or write your own original paragraphs here.
+              </p>
             </div>
 
             <div>

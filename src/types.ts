@@ -32,6 +32,8 @@ export interface ColoringSheet {
   packSlug: string;
   title: LocalizedText;
   description: LocalizedText;
+  /** Optional 150-300 word editorial guide authored in Admin for SEO & AdSense quality */
+  editorialContent?: string;
   category: CategoryId;
   subcategory?: string;
   difficulty: 'easy' | 'medium' | 'detailed';
@@ -156,6 +158,8 @@ export interface AdminCatalogSheet {
   lineArtUrl?: string;
   sourcePdfUrl?: string;
   seoDescription: string;
+  /** Optional 150-300 word editorial guide shown on the coloring sheet detail page */
+  editorialContent?: string;
   tags: string[];
   views: number;
   upvotes: number;

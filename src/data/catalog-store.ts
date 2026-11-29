@@ -175,6 +175,7 @@ export function buildStorefrontCatalog(
       description: existingSeed
         ? { ...existingSeed.description, en: item.seoDescription }
         : { en: item.seoDescription },
+      editorialContent: item.editorialContent?.trim() || undefined,
       category: safeCategory,
       subcategory: item.subcategory,
       difficulty: item.difficulty,
@@ -504,6 +505,15 @@ export function parseBulkImportInput(
       seoDescription:
         String(map.seodescription || map.description || '').trim() ||
         `Free printable ${finalTitle} coloring page in A4 and US Letter PDF.`,
+      editorialContent:
+        String(
+          map.editorialcontent ||
+            map.pagearticle ||
+            map.pagedescription ||
+            map.longdescription ||
+            map.article ||
+            ''
+        ).trim() || undefined,
       tags: tags.length > 0 ? tags : [category, slug],
       views: Number(map.views) || 120,
       upvotes: Number(map.upvotes) || 15,

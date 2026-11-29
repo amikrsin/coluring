@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AdminCatalogSheet, AdminCategoryItem } from '../../types';
 import { slugify } from '../../data/catalog-store';
+import { countWords } from '../../data/sheet-editorial';
 import {
   R2ConnectionSettings,
   R2UploadStage,
@@ -31,6 +32,8 @@ interface BatchQueueItem {
   previewUrl: string;
   title: string;
   slug: string;
+  editorialContent?: string;
+  showNotes?: boolean;
   stage: R2UploadStage;
   error?: string;
   webpSizeBytes?: number;
@@ -87,6 +90,7 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
   const [ageRange, setAgeRange] = useState('4–10 yrs');
   const [isTrending, setIsTrending] = useState(false);
   const [isHot, setIsHot] = useState(false);
+  const [batchEditorialTemplate, setBatchEditorialTemplate] = useState('');
   const [running, setRunning] = useState(false);
   const [processedCount, setProcessedCount] = useState(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -173,7 +177,7 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
 
   const handleUpdateItem = (
     localId: string,
-    patch: Partial<Pick<BatchQueueItem, 'title' | 'slug'>>
+    patch: Partial<Pick<BatchQueueItem, 'title' | 'slug' | 'editorialContent' | 'showNotes'>>
   ) => {
     setQueue((prev) =>
       prev.map((item) => (item.localId === localId ? { ...item, ...patch } : item))
@@ -246,6 +250,12 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
           pdfUrl: uploaded.pdfUrl,
         });
 
+        const resolvedEditorial =
+          item.editorialContent?.trim() ||
+          (batchEditorialTemplate.trim()
+            ? batchEditorialTemplate.trim().replace(/\{\{title\}\}/gi, cleanTitle)
+            : undefined);
+
         createdSheets.push({
           id: cleanSlug,
           slug: cleanSlug,
@@ -263,6 +273,7 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
           lineArtUrl: uploaded.previewWebpUrl,
           sourcePdfUrl: uploaded.pdfUrl,
           seoDescription: `Free printable ${cleanTitle} coloring page in optimized US Letter PDF.`,
+          editorialContent: resolvedEditorial,
           tags: [category, cleanSlug, ...(subcategory ? [slugify(subcategory)] : [])],
           views: 150,
           upvotes: 18,
@@ -288,6 +299,7 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
         // Clear previews and close cleanly when all succeeded
         queue.forEach((item) => URL.revokeObjectURL(item.previewUrl));
         setQueue([]);
+        setBatchEditorialTemplate('');
         onClose();
       } else {
         setGlobalError(
@@ -501,6 +513,25 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
                 R2 path: webp/{category}/&lt;slug&gt;.webp &amp; pdf/{category}/&lt;slug&gt;.pdf
               </div>
             </div>
+
+            <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-[11px] font-bold text-[#64748B] dark:text-slate-400">
+                  Shared Page Guide / Descriptive Copy (Optional — use {'{{title}}'} for each sheet title)
+                </label>
+                <span className="text-[11px] font-bold tabular-nums text-[#64748B] dark:text-slate-400">
+                  {countWords(batchEditorialTemplate)} words
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                disabled={running}
+                value={batchEditorialTemplate}
+                onChange={(e) => setBatchEditorialTemplate(e.target.value)}
+                placeholder="Optional 150–300 word description for this batch (ages, classroom goals, color palette ideas, printing tips). You can also customize copy per file below."
+                className="w-full p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-xs text-[#0F1E36] dark:text-white leading-relaxed resize-y"
+              />
+            </div>
           </div>
 
           {/* Multi-File Drop Zone */}
@@ -613,18 +644,50 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
                         aria-label="Page Title"
                         className="h-8 px-2.5 rounded-lg bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#0F1E36] dark:text-white"
                       />
-                      <input
-                        type="text"
-                        disabled={running || item.stage === 'done'}
-                        value={item.slug}
-                        onChange={(e) =>
-                          handleUpdateItem(item.localId, {
-                            slug: slugify(e.target.value),
-                          })
-                        }
-                        aria-label="URL Slug"
-                        className="h-8 px-2.5 rounded-lg bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 font-mono text-xs text-[#475569] dark:text-slate-300"
-                      />
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <input
+                          type="text"
+                          disabled={running || item.stage === 'done'}
+                          value={item.slug}
+                          onChange={(e) =>
+                            handleUpdateItem(item.localId, {
+                              slug: slugify(e.target.value),
+                            })
+                          }
+                          aria-label="URL Slug"
+                          className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 font-mono text-xs text-[#475569] dark:text-slate-300"
+                        />
+                        <button
+                          type="button"
+                          disabled={running || item.stage === 'done'}
+                          onClick={() =>
+                            handleUpdateItem(item.localId, { showNotes: !item.showNotes })
+                          }
+                          className={`h-8 px-2 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                            item.editorialContent?.trim()
+                              ? 'bg-[#2A9D8F]/12 border-[#2A9D8F] text-[#115E59] dark:text-teal-300'
+                              : 'bg-[#FAF8F5] dark:bg-slate-900 border-[#CBD5E1] dark:border-slate-700 text-[#64748B] dark:text-slate-300'
+                          }`}
+                        >
+                          {item.editorialContent?.trim()
+                            ? `${countWords(item.editorialContent)}w`
+                            : '+ Copy'}
+                        </button>
+                      </div>
+                      {item.showNotes && (
+                        <textarea
+                          rows={3}
+                          disabled={running || item.stage === 'done'}
+                          value={item.editorialContent || ''}
+                          onChange={(e) =>
+                            handleUpdateItem(item.localId, {
+                              editorialContent: e.target.value,
+                            })
+                          }
+                          placeholder={`Custom 150–300 word description for "${item.title}" (ages, learning goals, palette & print tips)...`}
+                          className="sm:col-span-2 w-full p-2 rounded-lg bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-xs text-[#0F1E36] dark:text-white leading-relaxed resize-y"
+                        />
+                      )}
                       {item.error && (
                         <div className="sm:col-span-2 text-[11px] font-bold text-[#DC2626]">
                           {item.error}

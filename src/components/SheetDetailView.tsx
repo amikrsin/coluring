@@ -17,6 +17,7 @@ import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
 import { slugify } from '../data/catalog-store';
+import { getSheetEditorialData } from '../data/sheet-editorial';
 import { renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 import { generateColoringPdfBytes } from '../utils/pdf-generator';
 import { stampPdfBytesWithDomain } from '../utils/print-brand';
@@ -58,6 +59,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
 }) => {
   const title = getText(sheet.title, locale);
   const description = getText(sheet.description, locale);
+  const editorial = getSheetEditorialData(sheet, categoryLabel, subcategory, description);
   const fallbackArtUri = getLineArtDataUri(sheet.id);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -503,6 +505,55 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
 
       {/* AdSense Banner Slot cleanly placed below the preview */}
       <AdSlot slotId="sheet-detail-below-preview" format="leaderboard" />
+
+      {/* Editorial Context, Learning Goals, Color Palette & Printing Guide (150-300 words) */}
+      <article className="no-print mt-10 pt-8 border-t border-[#E2E8F0] dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+        <div className="lg:col-span-8 max-w-3xl">
+          <div className="text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+            Coloring Guide &amp; Printable Notes
+          </div>
+          <h2 className="mt-1.5 text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+            About {title}
+          </h2>
+          <div className="mt-4 space-y-4 text-sm sm:text-[15px] text-[#334155] dark:text-slate-300 leading-relaxed">
+            {editorial.paragraphs.map((para, idx) => (
+              <p key={idx}>{para}</p>
+            ))}
+          </div>
+        </div>
+
+        <aside
+          aria-label="Quick coloring and printing tips"
+          className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-slate-800 pt-6 lg:pt-0 lg:pl-8 space-y-5"
+        >
+          <div>
+            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
+              Recommended Age &amp; Skill Fit
+            </h3>
+            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
+              {editorial.ageSummary}
+            </p>
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
+            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
+              Color Palette Ideas
+            </h3>
+            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
+              {editorial.paletteTip}
+            </p>
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
+            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
+              A4 &amp; US Letter Print Tips
+            </h3>
+            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
+              {editorial.printTip}
+            </p>
+          </div>
+        </aside>
+      </article>
 
       {/* Related Coloring Pages Grid (8 Sheets prioritized by same sub-category) */}
       {relatedSheets.length > 0 && (
