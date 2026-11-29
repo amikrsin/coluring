@@ -29,6 +29,7 @@ import {
 import { SheetCard } from './SheetCard';
 import { PackCard } from './PackCard';
 import { AdSlot } from './AdSlot';
+import { CategoryHeroSlider } from './CategoryHeroSlider';
 
 type SheetDifficulty = ColoringSheet['difficulty'];
 
@@ -259,11 +260,12 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             )}
           </nav>
 
-          {/* Main Header Layout */}
-          <div className="max-w-4xl">
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14]">
-              {headingTitle}
-            </h1>
+          {/* Main Header Layout: Left Editorial Copy & CTAs + Right Category Preview Slider */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-7">
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance">
+                {headingTitle}
+              </h1>
 
             {/* Decorative Multi-Color Accent Line */}
             <div
@@ -427,6 +429,21 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{bundleError}</span>
+              </div>
+            )}
+            </div>
+
+            {/* Right-Side Category Hero Image Slider */}
+            {(visibleSheets.length > 0 || allCategorySheets.length > 0) && (
+              <div className="lg:col-span-5">
+                <CategoryHeroSlider
+                  sheets={visibleSheets.length > 0 ? visibleSheets : allCategorySheets}
+                  categoryLabel={activeSubcategory || categoryLabel}
+                  locale={locale}
+                  t={t}
+                  onOpenSheet={onOpenSheet}
+                  onColorOnline={onColorOnline}
+                />
               </div>
             )}
           </div>

@@ -75,11 +75,18 @@ export const Header: React.FC<HeaderProps> = ({
   const [searchFocused, setSearchFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState<'coloring' | 'holidays' | 'lang' | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const headerRef = useRef<HTMLDivElement>(null);
+  const topHeaderRef = useRef<HTMLElement>(null);
+  const secondaryNavRef = useRef<HTMLElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const insideHeader =
+        topHeaderRef.current?.contains(target) ||
+        secondaryNavRef.current?.contains(target) ||
+        mobileDrawerRef.current?.contains(target);
+      if (!insideHeader) {
         setOpenMenu(null);
         setSearchFocused(false);
       }
@@ -150,9 +157,12 @@ export const Header: React.FC<HeaderProps> = ({
   const hasTeachers = countByCategory('teachers') > 0;
 
   return (
-    <div ref={headerRef} className="no-print">
-      {/* Sticky Deep Navy Utility Chrome (64px) */}
-      <header className="sticky top-0 z-40 h-16 bg-[#0F1E36] text-white border-b border-white/10 shadow-sm">
+    <>
+      {/* Sticky Deep Navy Utility Chrome (64px) — direct child of page container so sticky top-0 stays pinned */}
+      <header
+        ref={topHeaderRef}
+        className="no-print sticky top-0 z-40 h-16 bg-[#0F1E36] text-white border-b border-white/10 shadow-sm"
+      >
         <div className="max-w-[1280px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-5">
           {/* Brand Wordmark */}
           <button
@@ -358,8 +368,9 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Secondary Mega-Menu Category Strip (Non-sticky to preserve viewport space) */}
       <nav
+        ref={secondaryNavRef}
         aria-label="Main categories"
-        className="relative bg-white dark:bg-[#111C2D] border-b border-[#E2E8F0] dark:border-slate-800 hidden lg:block z-30"
+        className="no-print relative bg-white dark:bg-[#111C2D] border-b border-[#E2E8F0] dark:border-slate-800 hidden lg:block z-30"
       >
         <div className="max-w-[1280px] mx-auto px-6 lg:px-8 h-12 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -391,7 +402,11 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
               }`}
             >
-              <Flame className="w-3.5 h-3.5 text-[#E63946]" />
+              <Flame
+                className={`w-3.5 h-3.5 ${
+                  activeRoute === 'trending' ? 'text-white' : 'text-[#E63946]'
+                }`}
+              />
               {t.nav.trending}
             </button>
 
@@ -585,7 +600,10 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile Collapsible Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-4 py-4 space-y-4 shadow-lg">
+        <div
+          ref={mobileDrawerRef}
+          className="no-print lg:hidden bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-4 py-4 space-y-4 shadow-lg"
+        >
           <form onSubmit={handleSearchSubmit} className="relative flex items-center">
             <input
               type="search"
@@ -659,6 +677,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
