@@ -2,6 +2,7 @@ import { SEED_PACKS, SEED_SHEETS } from '../src/data/seed-data';
 import rawCatalogJson from '../src/data/catalog.json';
 import { getLineArtSvg } from '../src/data/line-art';
 import { generateColoringPdfBytes } from '../src/utils/pdf-generator';
+import { injectSeoIntoHtml, resolveEdgePageSeo } from '../src/utils/seo-meta';
 import { getText, isValidLocale } from '../src/i18n/translations';
 import {
   ColoringSheet,
@@ -1358,10 +1359,74 @@ export async function handleEdgeRequest(
   }
 
   if (env.ASSETS) {
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    const contentType = assetResponse.headers.get('content-type') || '';
+
+    // Inject dynamic Open Graph, Twitter Card, Canonical, Hreflang & JSON-LD tags
+    // into every HTML page response so social crawlers and search bots see exact metadata.
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      assetResponse.ok &&
+      contentType.toLowerCase().includes('text/html')
+    ) {
+      try {
+        const catalogDoc = await loadCatalogDocumentForEdge(d1Db);
+        const siteOrigin = (env.PUBLIC_ORIGIN || url.origin).replace(/\/+$/, '');
+        const pageMeta = resolveEdgePageSeo(path, url.search, siteOrigin, catalogDoc);
+        const rawHtml = await assetResponse.text();
+        const enrichedHtml = injectSeoIntoHtml(rawHtml, pageMeta);
+
+        const headers = new Headers(assetResponse.headers);
+        headers.delete('content-length');
+        headers.set('content-type', 'text/html; charset=utf-8');
+        headers.set(
+          'cache-control',
+          path.startsWith('/admin')
+            ? 'no-store'
+            : 'public, max-age=60, stale-while-revalidate=300'
+        );
+
+        return new Response(request.method === 'HEAD' ? null : enrichedHtml, {
+          status: assetResponse.status,
+          statusText: assetResponse.statusText,
+          headers,
+        });
+      } catch {
+        // Fall through cleanly if HTML enrichment encounters any unexpected error
+        return env.ASSETS.fetch(request);
+      }
+    }
+
+    return assetResponse;
   }
 
   return jsonResponse({ error: 'Not found' }, 404);
+}
+
+async function loadCatalogDocumentForEdge(
+  d1Db: D1DatabaseLike | undefined
+): Promise<StaticCatalogDocument> {
+  const fallbackDoc = rawCatalogJson as StaticCatalogDocument;
+  if (!d1Db) return fallbackDoc;
+
+  try {
+    await ensureD1Schema(d1Db);
+    const row = await d1Db
+      .prepare('SELECT payload FROM catalog_state WHERE id = ?')
+      .bind('main')
+      .first<{ payload: string }>();
+
+    if (row?.payload) {
+      const parsed = JSON.parse(row.payload) as StaticCatalogDocument;
+      if (parsed && Array.isArray(parsed.sheets) && Array.isArray(parsed.categories)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Gracefully fall back to bundled static catalog.json
+  }
+
+  return fallbackDoc;
 }
 
 export default {

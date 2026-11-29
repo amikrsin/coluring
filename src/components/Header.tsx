@@ -357,7 +357,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Right Utility Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* In-App PWA Install Prompt (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
-            <PWAInstallButton variant="header" />
+            <PWAInstallButton variant="header" t={t} />
 
             {/* A4 / US Letter Toggle (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
             <div
@@ -807,7 +807,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             <div className="pt-1">
-              <PWAInstallButton variant="mobile-menu" />
+              <PWAInstallButton variant="mobile-menu" t={t} />
             </div>
           </div>
         </>

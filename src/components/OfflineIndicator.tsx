@@ -1,8 +1,13 @@
 import React from 'react';
 import { WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { TranslationDictionary } from '../i18n/translations';
 
-export const OfflineIndicator: React.FC = () => {
+interface OfflineIndicatorProps {
+  t?: TranslationDictionary;
+}
+
+export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ t }) => {
   const isOnline = useOnlineStatus();
   const isStrictlyOffline =
     !isOnline && typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -17,7 +22,7 @@ export const OfflineIndicator: React.FC = () => {
     >
       <div className="max-w-[1280px] mx-auto flex items-center justify-center gap-2 text-center flex-wrap">
         <WifiOff className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
-        <span>Offline Mode — Cached coloring pages are ready</span>
+        <span>{t?.offline.message || 'Offline Mode — Cached coloring pages are ready'}</span>
       </div>
     </div>
   );

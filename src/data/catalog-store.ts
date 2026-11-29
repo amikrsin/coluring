@@ -1,5 +1,6 @@
 import rawCatalogJson from './catalog.json';
 import { SEED_PACKS, SEED_SHEETS } from './seed-data';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   AdminCatalogSheet,
   CatalogResponse,
@@ -166,9 +167,21 @@ export function buildStorefrontCatalog(
         item.pdfUrl.endsWith('.pdf') &&
         !item.pdfUrl.startsWith('/cdn/pdfs/'));
 
+    const allCategoryIds = new Set<string>([
+      ...KNOWN_CATEGORIES,
+      ...doc.categories.map((c) => c.id),
+    ]);
+    const normalizedCatSlug = slugify(item.category) || 'general';
+    const rawPackSlug = slugify(item.packSlug || '');
+    // Prevent mismatched routes like a "holidays" sheet carrying a stale "dinosaurs" packSlug
+    const safePackSlug =
+      !rawPackSlug || (allCategoryIds.has(rawPackSlug) && rawPackSlug !== normalizedCatSlug)
+        ? normalizedCatSlug
+        : rawPackSlug;
+
     return {
       id: item.slug || item.id,
-      packSlug: item.packSlug || slugify(item.category) || 'general',
+      packSlug: safePackSlug,
       title: existingSeed
         ? { ...existingSeed.title, en: item.title }
         : { en: item.title },
@@ -250,22 +263,29 @@ export function buildStorefrontCatalog(
     if (usedPackSlugs.has(packSlug) || packSheets.length === 0) continue;
     const lead = packSheets[0];
     const catMeta = doc.categories.find((c) => c.id === lead.category);
-    const label =
+    const enLabel =
       catMeta?.label ||
       packSlug
         .split('-')
         .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
         .join(' ');
+    const esLabel =
+      (TRANSLATIONS.es.categories as Record<string, string>)[lead.category] || enLabel;
     packs.push({
       slug: packSlug,
-      title: { en: `${label} Coloring Pages` },
+      title: {
+        en: `${enLabel} Coloring Pages`,
+        es: `Dibujos de ${esLabel}`,
+      },
       subtitle: {
-        en: `${packSheets.length} printable sheets in ${label}${lead.subcategory ? ` · ${lead.subcategory}` : ''}`,
+        en: `${packSheets.length} printable ${packSheets.length === 1 ? 'sheet' : 'sheets'} in ${enLabel}${lead.subcategory ? ` · ${lead.subcategory}` : ''}`,
+        es: `${packSheets.length} ${packSheets.length === 1 ? 'lámina imprimible' : 'láminas imprimibles'} de ${esLabel}${lead.subcategory ? ` · ${lead.subcategory}` : ''}`,
       },
       seoIntro: {
         en:
           lead.description.en ||
-          `Free printable ${label} coloring pages in A4 and US Letter PDF formats.`,
+          `Free printable ${enLabel} coloring pages in A4 and US Letter PDF formats.`,
+        es: `Dibujos imprimibles gratis de ${esLabel} en formato PDF A4 y Carta US de 300 DPI.`,
       },
       category: lead.category,
       tags: Array.from(new Set(packSheets.flatMap((s) => s.tags))).slice(0, 8),

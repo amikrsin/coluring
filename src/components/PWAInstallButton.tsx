@@ -1,14 +1,30 @@
 import React, { useState } from 'react';
 import { Download, Share, PlusSquare, X, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { TranslationDictionary } from '../i18n/translations';
 
 interface PWAInstallButtonProps {
   variant?: 'header' | 'mobile-menu';
+  t?: TranslationDictionary;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'header' }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  variant = 'header',
+  t,
+}) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+
+  const pwa = t?.pwa || {
+    installApp: 'Install App',
+    installFull: 'Install Clorzilla App',
+    addToHome: 'Add Clorzilla to Home Screen',
+    guideTitleIos: 'Install on iPhone / iPad',
+    guideTitleDefault: 'Install Clorzilla App',
+    guideSub: 'Color offline & launch full-screen from your home screen.',
+    gotIt: 'Got it',
+    closeLabel: 'Close install instructions',
+  };
 
   // Suppress button when already running as an installed standalone PWA
   if (isInstalled) {
@@ -38,7 +54,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           className="hidden lg:inline-flex h-9 px-3 rounded-full bg-[#FFB703] hover:bg-[#F2A900] text-[#0F1E36] text-xs font-extrabold items-center gap-1.5 transition-colors shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" strokeWidth={2.6} />
-          <span>Install App</span>
+          <span>{pwa.installApp}</span>
         </button>
       ) : (
         <button
@@ -47,7 +63,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
           className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Smartphone className="w-4 h-4 text-[#FFB703]" />
-          <span>{isInstallable ? 'Install Clorzilla App' : 'Add Clorzilla to Home Screen'}</span>
+          <span>{isInstallable ? pwa.installFull : pwa.addToHome}</span>
         </button>
       )}
 
@@ -55,23 +71,23 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Install Clorzilla App"
+          aria-label={pwa.installFull}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
         >
           <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111C2D] text-[#0F1E36] dark:text-slate-100 border border-[#E2E8F0] dark:border-slate-700 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-extrabold text-[#0F1E36] dark:text-white">
-                  {isIOS ? 'Install on iPhone / iPad' : 'Install Clorzilla App'}
+                  {isIOS ? pwa.guideTitleIos : pwa.guideTitleDefault}
                 </h3>
                 <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
-                  Color offline &amp; launch full-screen from your home screen.
+                  {pwa.guideSub}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                aria-label="Close install instructions"
+                aria-label={pwa.closeLabel}
                 className="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -85,7 +101,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     1
                   </span>
                   <span className="flex items-center gap-1.5 flex-wrap">
-                    Tap the <Share className="w-4 h-4 text-[#2563EB] inline" /> <strong>Share</strong> button in Safari.
+                    Tap <Share className="w-4 h-4 text-[#2563EB] inline" /> <strong>Share</strong> (Safari).
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -93,8 +109,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     2
                   </span>
                   <span className="flex items-center gap-1.5 flex-wrap">
-                    Scroll down and tap <PlusSquare className="w-4 h-4 text-[#0F1E36] dark:text-white inline" />{' '}
-                    <strong>Add to Home Screen</strong>.
+                    <PlusSquare className="w-4 h-4 text-[#0F1E36] dark:text-white inline" />{' '}
+                    <strong>{pwa.addToHome}</strong>.
                   </span>
                 </li>
               </ol>
@@ -105,7 +121,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     1
                   </span>
                   <span>
-                    Open the browser menu (<strong>⋮</strong>) or address bar install icon.
+                    Browser menu (<strong>⋮</strong>) / address bar install icon.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -113,7 +129,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
                     2
                   </span>
                   <span>
-                    Select <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                    <strong>{pwa.installApp}</strong> / <strong>{pwa.addToHome}</strong>.
                   </span>
                 </li>
               </ol>
@@ -124,7 +140,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
               onClick={() => setShowGuide(false)}
               className="mt-5 w-full h-10 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-sm font-bold transition-colors cursor-pointer"
             >
-              Got it
+              {pwa.gotIt}
             </button>
           </div>
         </div>

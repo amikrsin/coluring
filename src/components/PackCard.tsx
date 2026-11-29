@@ -73,7 +73,7 @@ export const PackCard: React.FC<PackCardProps> = ({
       className="group relative bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-4 flex flex-col paper-card-shadow transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
     >
       {/* Artwork Preview Frame */}
-      <div className="relative w-full aspect-[4/3] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 flex items-center justify-center overflow-hidden">
+      <div className="relative w-full aspect-[4/5] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1 flex items-center justify-center overflow-hidden">
         {(!leadSheet || !previewSrc || !imgLoaded) && (
           <div
             aria-hidden="true"
@@ -120,7 +120,7 @@ export const PackCard: React.FC<PackCardProps> = ({
 
         <div className="mt-auto pt-3 flex items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-slate-400">
           <span className="truncate font-semibold text-[#475569] dark:text-slate-400">
-            Free PDF • 300 DPI • US Letter &amp; A4
+            {t.card.freePdfSpec}
           </span>
           <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0F1E36] dark:text-slate-200 group-hover:text-[#E63946] transition-colors shrink-0">
             {t.card.openPack}

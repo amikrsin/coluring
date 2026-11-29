@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Plus, Minus } from 'lucide-react';
+import { Locale } from '../types';
 import { TranslationDictionary } from '../i18n/translations';
 
 interface FaqSectionProps {
   t: TranslationDictionary;
+  locale?: Locale;
 }
 
-const FAQ_ITEMS = [
+const FAQ_ITEMS_EN = [
   {
     q: 'Are all Clorzilla printable PDFs completely free with no sign-up?',
     a: 'Yes. Every coloring sheet, holiday collection, preschool worksheet, and monthly calendar downloads in one click with zero account registration and no watermarks. Parents and teachers may print unlimited copies for home or classroom use.',
@@ -21,12 +23,32 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can teachers build a custom packet of sheets to print together?',
-    a: 'Yes. Click the red + button on any coloring card to add it to your Print Set tray in the header. When ready, open the Print Set drawer to print the entire custom bundle at once in A4 or US Letter.',
+    a: 'Yes. Click the red + button on any coloring card to add it to your Print Set tray. When ready, open the Print Set drawer to download or print the entire custom bundle at once in A4 or US Letter.',
   },
 ];
 
-export const FaqSection: React.FC<FaqSectionProps> = ({ t }) => {
+const FAQ_ITEMS_ES = [
+  {
+    q: '¿Todos los PDFs imprimibles de Clorzilla son gratis y sin registro?',
+    a: 'Sí. Cada lámina para colorear, colección festiva, ficha educativa y calendario se descarga en un clic sin crear cuenta y sin marcas de agua. Padres y profesores pueden imprimir copias ilimitadas para casa o el aula.',
+  },
+  {
+    q: '¿Cuál es la diferencia entre los PDF en formato A4 y Carta US?',
+    a: 'A4 (210 × 297 mm) es el papel estándar en España, Latinoamérica y Europa, mientras que Carta US (8.5 × 11 pulgadas) es el estándar en Norteamérica. Cambia tu formato preferido en el menú y Clorzilla lo recordará automáticamente.',
+  },
+  {
+    q: '¿Cómo mantiene el bote de pintura el color dentro de las líneas negras?',
+    a: 'Nuestro estudio interactivo en navegador utiliza un algoritmo de relleno inteligente con protección de contornos que pinta hasta los bordes con precisión sin tapar ni difuminar las líneas negras.',
+  },
+  {
+    q: '¿Pueden los profesores agrupar varias láminas en un solo cuadernillo PDF?',
+    a: 'Sí. Pulsa el botón rojo + en cualquier dibujo para añadirlo a tu Lote de Impresión. Cuando termines, abre el lote para descargar o imprimir todas las páginas juntas en un único PDF en A4 o Carta US.',
+  },
+];
+
+export const FaqSection: React.FC<FaqSectionProps> = ({ t, locale = 'en' }) => {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const items = locale === 'es' ? FAQ_ITEMS_ES : FAQ_ITEMS_EN;
 
   return (
     <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -41,7 +63,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ t }) => {
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 divide-y divide-[#E2E8F0] dark:divide-slate-800 paper-card-shadow overflow-hidden">
-          {FAQ_ITEMS.map((item, idx) => {
+          {items.map((item, idx) => {
             const expanded = openIdx === idx;
             return (
               <div key={item.q}>

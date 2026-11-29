@@ -921,6 +921,9 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
                     setCategory(nextCat);
                     const catObj = categories.find((c) => c.id === nextCat);
                     setSubcategory(catObj?.subcategories[0] || '');
+                    if (!packSlug || categories.some((c) => c.id === packSlug)) {
+                      setPackSlug(nextCat);
+                    }
                   }}
                   className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-sm text-[#0F1E36] dark:text-white"
                 >

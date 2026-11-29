@@ -176,28 +176,28 @@ export const SheetCard: React.FC<SheetCardProps> = ({
           <span>{sheet.ageRange}</span>
         </div>
         <div className="mt-1 text-[11px] font-semibold text-[#2A9D8F] dark:text-[#6FD8C8] truncate">
-          Free PDF • 300 DPI • US Letter &amp; A4
+          {t.card.freePdfSpec}
         </div>
 
-        {/* Direct Working Buttons: Download PDF (opens /page/:slug) + Color Online */}
-        <div className="mt-3.5 grid grid-cols-2 gap-2">
-          <a
-            href={pageHref}
-            onClick={handleSheetLinkClick}
-            className="min-w-0 h-10 px-2.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#FAF8F5] dark:bg-slate-800 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Download PDF</span>
-          </a>
-
+        {/* Direct Working Buttons: Full-width stack so localized labels never truncate */}
+        <div className="mt-3.5 flex flex-col gap-2">
           <button
             type="button"
             onClick={() => onColorOnline(sheet)}
-            className="min-w-0 h-10 px-2.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+            className="w-full h-10 px-3 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Paintbrush className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{t.card.colorOnline}</span>
+            <span>{t.card.colorOnline}</span>
           </button>
+
+          <a
+            href={pageHref}
+            onClick={handleSheetLinkClick}
+            className="w-full h-10 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#FAF8F5] dark:bg-slate-800 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.card.downloadPdf}</span>
+          </a>
         </div>
       </div>
     </article>

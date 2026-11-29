@@ -272,11 +272,14 @@ export function formatCountdownLabel(
   if (daysRemaining === 1) {
     return t.time.tomorrow || 'Tomorrow';
   }
+  const inPrefix = t.time.inPrefix || 'In';
   if (daysRemaining < 14) {
-    return `In ${daysRemaining} ${t.time.days || 'days'}`;
+    return `${inPrefix} ${daysRemaining} ${t.time.days || 'days'}`;
   }
   const weeks = Math.round(daysRemaining / 7);
-  return weeks === 1 ? 'In 1 wk' : `In ${weeks} ${t.time.weeks || 'wks'}`;
+  return weeks === 1
+    ? `${inPrefix} 1 ${t.time.weekSingular || 'wk'}`
+    : `${inPrefix} ${weeks} ${t.time.weeks || 'wks'}`;
 }
 
 function getNextOccurrenceDate(

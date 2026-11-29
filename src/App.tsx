@@ -41,6 +41,7 @@ import {
 } from './data/catalog-store';
 import { getCategorySeoContent } from './data/category-seo';
 import { fetchLiveCatalogFromD1 } from './utils/cloudflare-admin';
+import { buildLocaleAlternates, resolveSocialImageUrl } from './utils/seo-meta';
 import { useSeo } from './hooks/useSeo';
 import { Header } from './components/Header';
 import { HolidayStrip } from './components/HolidayStrip';
@@ -74,15 +75,15 @@ const STORAGE_PAPER = 'colorworld_paper_size';
 const STORAGE_THEME = 'colorworld_theme';
 const STORAGE_PRINT_SET = 'colorworld_print_set';
 
-const POPULAR_TAGS: { label: string; query: string }[] = [
-  { label: 'Dinosaurs', query: 'dinosaurs' },
-  { label: 'Unicorns', query: 'unicorns' },
-  { label: 'Christmas', query: 'christmas' },
-  { label: 'Space', query: 'space' },
-  { label: 'Mandalas', query: 'mandalas' },
-  { label: 'Alphabet', query: 'alphabet' },
-  { label: 'Race Cars', query: 'cars' },
-  { label: 'Ocean', query: 'ocean' },
+const POPULAR_TAGS: { label: Partial<Record<Locale, string>> & { en: string }; query: string }[] = [
+  { label: { en: 'Dinosaurs', es: 'Dinosaurios', fr: 'Dinosaures', de: 'Dinosaurier', pt: 'Dinossauros', it: 'Dinosauri', nl: 'Dinosaurussen', pl: 'Dinozaury' }, query: 'dinosaurs' },
+  { label: { en: 'Unicorns', es: 'Unicornios', fr: 'Licornes', de: 'Einhörner', pt: 'Unicórnios', it: 'Unicorni', nl: 'Eenhoorns', pl: 'Jednorożce' }, query: 'unicorns' },
+  { label: { en: 'Christmas', es: 'Navidad', fr: 'Noël', de: 'Weihnachten', pt: 'Natal', it: 'Natale', nl: 'Kerst', pl: 'Święta' }, query: 'christmas' },
+  { label: { en: 'Space', es: 'Espacio', fr: 'Espace', de: 'Weltraum', pt: 'Espaço', it: 'Spazio', nl: 'Ruimte', pl: 'Kosmos' }, query: 'space' },
+  { label: { en: 'Mandalas', es: 'Mandalas', fr: 'Mandalas', de: 'Mandalas', pt: 'Mandalas', it: 'Mandala', nl: 'Mandala’s', pl: 'Mandale' }, query: 'mandalas' },
+  { label: { en: 'Alphabet', es: 'Alfabeto', fr: 'Alphabet', de: 'Alphabet', pt: 'Alfabeto', it: 'Alfabeto', nl: 'Alfabet', pl: 'Alfabet' }, query: 'alphabet' },
+  { label: { en: 'Race Cars', es: 'Coches', fr: 'Voitures', de: 'Autos', pt: 'Carros', it: 'Auto', nl: 'Auto’s', pl: 'Auta' }, query: 'cars' },
+  { label: { en: 'Ocean', es: 'Océano', fr: 'Océan', de: 'Ozean', pt: 'Oceano', it: 'Oceano', nl: 'Oceaan', pl: 'Ocean' }, query: 'ocean' },
 ];
 
 const LEGAL_SLUGS = new Set<LegalPageSlug>([
@@ -586,13 +587,19 @@ export default function App() {
     activeSubcategoryName,
   ]);
 
-  // Dynamic SEO metadata per page & locale
+  // Dynamic SEO, Open Graph & Twitter Card metadata per page & locale
   const seoMeta = useMemo(() => {
+    const origin = window.location.origin;
+
     if (route.view === 'admin') {
       return {
         title: 'Admin Catalog Manager | Clorzilla',
         description: 'Manage Clorzilla coloring pages, categories, and Cloudflare R2 assets.',
         path: '/admin',
+        ogType: 'website' as const,
+        robots: 'noindex, nofollow',
+        imageAlt: 'Clorzilla printable coloring pages catalog',
+        alternates: [],
       };
     }
 
@@ -602,6 +609,10 @@ export default function App() {
         title: meta.title,
         description: meta.description,
         path: `/${route.legalPage}`,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla – Free Printable Coloring Pages',
+        alternates: [],
       };
     }
 
@@ -612,7 +623,10 @@ export default function App() {
         0,
         158
       );
-      const origin = window.location.origin;
+      const resolvedImg = resolveSocialImageUrl(
+        activeSheet.thumbnailUrl || activeSheet.lineArtUrl,
+        origin
+      );
       const breadcrumbItems: Array<{
         '@type': string;
         position: number;
@@ -648,6 +662,11 @@ export default function App() {
         title: `${sheetTitle} – Free Printable PDF Coloring Page | Clorzilla`,
         description: seoDesc,
         path: `/page/${activeSheet.id}`,
+        ogType: 'article' as const,
+        robots: 'index, follow, max-image-preview:large',
+        image: resolvedImg.url,
+        imageAlt: `${sheetTitle} – Free Printable Coloring Page`,
+        alternates: [],
         jsonLd: {
           '@context': 'https://schema.org',
           '@graph': [
@@ -658,7 +677,8 @@ export default function App() {
               inLanguage: locale,
               isAccessibleForFree: true,
               encodingFormat: 'application/pdf',
-              thumbnailUrl: activeSheet.thumbnailUrl || undefined,
+              image: resolvedImg.url,
+              thumbnailUrl: resolvedImg.url,
               url: `${origin}/page/${activeSheet.id}`,
             },
             {
@@ -671,29 +691,51 @@ export default function App() {
     }
 
     if (route.view === 'pack' && activePack) {
-      const title = `${getText(activePack.title, locale)} – Free Printable PDF | Clorzilla`;
+      const packName = getText(activePack.title, locale);
+      const title = `${packName} – Free Printable PDF | Clorzilla`;
       const desc = getText(activePack.seoIntro, locale).slice(0, 158);
+      const leadRaster = activePack.sheets.find(
+        (s) => !resolveSocialImageUrl(s.thumbnailUrl || s.lineArtUrl, origin).isDefaultCover
+      );
+      const resolvedImg = resolveSocialImageUrl(
+        leadRaster?.thumbnailUrl || leadRaster?.lineArtUrl,
+        origin
+      );
       return {
         title,
         description: desc,
         path: `/${locale}/coloring-pages/${activePack.slug}`,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        image: resolvedImg.url,
+        imageAlt: `${packName} – Clorzilla Printable Coloring Pack`,
+        alternates: buildLocaleAlternates(`coloring-pages/${activePack.slug}`, origin),
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'CollectionPage',
-          name: getText(activePack.title, locale),
+          name: packName,
           description: desc,
           inLanguage: locale,
           numberOfItems: activePack.sheets.length,
+          url: `${origin}/${locale}/coloring-pages/${activePack.slug}`,
         },
       };
     }
 
     if (route.view === 'category' && route.category && activeCategorySeo) {
-      const origin = window.location.origin;
       const categoryPath = `/${locale}/category/${route.category}`;
-      const canonicalPath = activeSubcategoryName
-        ? `${categoryPath}/${slugify(activeSubcategoryName)}`
-        : categoryPath;
+      const restPath = activeSubcategoryName
+        ? `category/${route.category}/${slugify(activeSubcategoryName)}`
+        : `category/${route.category}`;
+      const canonicalPath = `/${locale}/${restPath}`;
+
+      const leadRaster = filteredCategorySheets.find(
+        (s) => !resolveSocialImageUrl(s.thumbnailUrl || s.lineArtUrl, origin).isDefaultCover
+      );
+      const resolvedImg = resolveSocialImageUrl(
+        leadRaster?.thumbnailUrl || leadRaster?.lineArtUrl,
+        origin
+      );
 
       const breadcrumbItems: Array<{
         '@type': string;
@@ -729,6 +771,13 @@ export default function App() {
         title: activeCategorySeo.metaTitle,
         description: activeCategorySeo.metaDescription,
         path: canonicalPath,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        image: resolvedImg.url,
+        imageAlt: activeSubcategoryName
+          ? `Free Printable ${activeSubcategoryName} (${activeCategoryLabel}) Coloring Pages`
+          : `Free Printable ${activeCategoryLabel} Coloring Pages`,
+        alternates: buildLocaleAlternates(restPath, origin),
         jsonLd: {
           '@context': 'https://schema.org',
           '@graph': [
@@ -768,6 +817,10 @@ export default function App() {
         description:
           'Browse the most popular free printable coloring pages for kids and adults in crisp 300 DPI US Letter and A4 PDF formats.',
         path: `/${locale}/top`,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Most popular free printable coloring pages on Clorzilla',
+        alternates: buildLocaleAlternates('top', origin),
       };
     }
 
@@ -777,6 +830,10 @@ export default function App() {
         description:
           'Discover trending printable coloring packs and seasonal activity sheets ready to print in 300 DPI or color online for free.',
         path: `/${locale}/trending`,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Trending free printable coloring packs on Clorzilla',
+        alternates: buildLocaleAlternates('trending', origin),
       };
     }
 
@@ -786,8 +843,12 @@ export default function App() {
           ? `Search "${route.query}" Coloring Pages | Clorzilla`
           : 'Search Free Coloring Pages | Clorzilla',
         description:
-          'Search hundreds of free printable 300 DPI coloring sheets, worksheets, and seasonal packs on Clorzilla.',
+          'Search free printable 300 DPI coloring sheets, worksheets, and seasonal packs on Clorzilla.',
         path: `/${locale}/search${route.query ? `?q=${encodeURIComponent(route.query)}` : ''}`,
+        ogType: 'website' as const,
+        robots: 'noindex, follow',
+        imageAlt: 'Search free printable coloring pages on Clorzilla',
+        alternates: [],
       };
     }
 
@@ -795,14 +856,19 @@ export default function App() {
       title: 'Clorzilla – Free Printable Coloring Pages & Color Online',
       description: t.hero.subtitle,
       path: `/${locale}/`,
+      ogType: 'website' as const,
+      robots: 'index, follow, max-image-preview:large',
+      imageAlt: 'Clorzilla free printable coloring pages with colored pencils and crayons',
+      alternates: buildLocaleAlternates('', origin),
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebSite',
         name: 'Clorzilla',
+        url: `${origin}/${locale}/`,
         inLanguage: locale,
         potentialAction: {
           '@type': 'SearchAction',
-          target: `${window.location.origin}/${locale}/search?q={search_term_string}`,
+          target: `${origin}/${locale}/search?q={search_term_string}`,
           'query-input': 'required name=search_term_string',
         },
       },
@@ -817,6 +883,7 @@ export default function App() {
     activeCategoryLabel,
     activeSubcategoryName,
     activeSubcategorySheetCount,
+    filteredCategorySheets,
     locale,
     t,
   ]);
@@ -910,7 +977,7 @@ export default function App() {
       />
 
       {/* Non-overlapping Offline Connectivity Notice (strictly gated to navigator.onLine === false) */}
-      <OfflineIndicator />
+      <OfflineIndicator t={t} />
 
       {/* VIEW 0: LEGAL & TRUST PAGES (/privacy-policy, /terms-of-use, /dmca, /about, /contact) */}
       {route.view === 'legal' && route.legalPage && (
@@ -1202,7 +1269,7 @@ export default function App() {
                     onClick={() => navigate(`/${locale}/search?q=${encodeURIComponent(tag.query)}`)}
                     className="h-8 px-3.5 rounded-full bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F] hover:text-[#2A9D8F] dark:hover:border-[#6FD8C8] dark:hover:text-[#6FD8C8] text-xs font-bold text-[#1E293B] dark:text-slate-200 transition-colors cursor-pointer"
                   >
-                    {tag.label}
+                    {tag.label[locale] || tag.label.en}
                   </button>
                 ))}
               </div>
@@ -1232,7 +1299,7 @@ export default function App() {
                     className="h-10 px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
                   >
                     <Paintbrush className="w-4 h-4" />
-                    <span>Color Online</span>
+                    <span>{t.card.colorOnline}</span>
                   </button>
                 )}
                 <button
@@ -1241,7 +1308,7 @@ export default function App() {
                   className="h-10 px-4 rounded-xl bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 hover:border-[#2A9D8F] text-[#0F1E36] dark:text-slate-100 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Upload className="w-4 h-4 text-[#2A9D8F]" />
-                  <span>Upload PDF or Image to Color</span>
+                  <span>{t.hero.uploadToColor}</span>
                 </button>
               </div>
             </div>
@@ -1302,7 +1369,7 @@ export default function App() {
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
                   <Sparkles className="w-4 h-4" />
-                  <span>Fresh Printables</span>
+                  <span>{t.sections.freshBadge}</span>
                 </div>
                 <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
                   {t.sections.newColoringPages}
@@ -1312,7 +1379,7 @@ export default function App() {
                 </p>
               </div>
               <span className="hidden sm:inline text-xs font-bold text-[#64748B] dark:text-slate-400">
-                Active Format: {paperSize === 'a4' ? 'A4 (210×297mm)' : 'US Letter (8.5×11in)'}
+                {t.sections.activeFormat}: {paperSize === 'a4' ? 'A4 (210×297mm)' : 'US Letter (8.5×11in)'}
               </span>
             </div>
 
@@ -1341,7 +1408,7 @@ export default function App() {
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D97706] dark:text-[#FFB703]">
                   <Trophy className="w-4 h-4" />
-                  <span>Community Ranked</span>
+                  <span>{t.sections.communityRanked}</span>
                 </div>
                 <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
                   {t.sections.top100}
@@ -1384,7 +1451,7 @@ export default function App() {
               <div className="mb-6">
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
                   <Layers className="w-4 h-4" />
-                  <span>Directory</span>
+                  <span>{t.sections.directoryBadge}</span>
                 </div>
                 <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
                   {t.sections.browseByTheme}
@@ -1418,7 +1485,7 @@ export default function App() {
           )}
 
           {/* FAQ Accordion */}
-          <FaqSection t={t} />
+          <FaqSection t={t} locale={locale} />
         </div>
       )}
 
@@ -1470,6 +1537,7 @@ export default function App() {
 
         <CookieConsentBanner
           visible={cookieBannerVisible}
+          t={t}
           onAcceptAll={() => {
             saveCookieConsent('accepted');
             setCookieBannerVisible(false);
@@ -1478,7 +1546,9 @@ export default function App() {
             saveCookieConsent('essential');
             setCookieBannerVisible(false);
           }}
-          onOpenPrivacyPolicy={() => navigate('/privacy-policy')}
+          onOpenPrivacyPolicy={() =>
+            navigate(locale === 'en' ? '/privacy-policy' : `/${locale}/privacy-policy`)
+          }
         />
       </div>
     </div>

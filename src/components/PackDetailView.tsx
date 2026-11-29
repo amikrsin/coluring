@@ -110,7 +110,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
               </span>
               <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
               <span className="text-[#475569] dark:text-slate-300">
-                Free PDF • 300 DPI • US Letter &amp; A4
+                {t.card.freePdfSpec}
               </span>
             </div>
 
@@ -201,7 +201,15 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
               }`}
             >
               <ThumbsUp className="w-3.5 h-3.5" />
-              <span>{userVote === 'up' ? 'Helpful!' : 'Yes'}</span>
+              <span>
+                {userVote === 'up'
+                  ? locale === 'es'
+                    ? '¡Útil!'
+                    : 'Helpful!'
+                  : locale === 'es'
+                  ? 'Sí'
+                  : 'Yes'}
+              </span>
             </button>
             <button
               type="button"

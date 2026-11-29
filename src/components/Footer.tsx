@@ -59,42 +59,46 @@ export const Footer: React.FC<FooterProps> = ({
 
         {/* Legal & Trust (AdSense Compliance) */}
         <div className="md:col-span-3">
-          <h3 className="text-sm font-extrabold text-white mb-3">About &amp; Legal</h3>
+          <h3 className="text-sm font-extrabold text-white mb-3">{t.footer.aboutLegal}</h3>
           <div className="flex flex-col gap-2 text-sm">
             <button
               type="button"
-              onClick={() => onNavigate('/about')}
+              onClick={() => onNavigate(locale === 'en' ? '/about' : `/${locale}/about`)}
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              About Clorzilla
+              {t.footer.aboutUs}
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/contact')}
+              onClick={() => onNavigate(locale === 'en' ? '/contact' : `/${locale}/contact`)}
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              Contact Us
+              {t.footer.contactUs}
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/privacy-policy')}
+              onClick={() =>
+                onNavigate(locale === 'en' ? '/privacy-policy' : `/${locale}/privacy-policy`)
+              }
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              Privacy Policy
+              {t.footer.privacyPolicy}
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/terms-of-use')}
+              onClick={() =>
+                onNavigate(locale === 'en' ? '/terms-of-use' : `/${locale}/terms-of-use`)
+              }
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              Terms of Use
+              {t.footer.termsOfUse}
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/dmca')}
+              onClick={() => onNavigate(locale === 'en' ? '/dmca' : `/${locale}/dmca`)}
               className="text-left text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
-              DMCA &amp; Copyright
+              {t.footer.dmca}
             </button>
           </div>
         </div>
@@ -129,7 +133,7 @@ export const Footer: React.FC<FooterProps> = ({
                 onClick={onOpenCookieSettings}
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Cookie Settings
+                {t.footer.cookieSettings}
               </button>
               <a
                 href="/sitemap.xml"
@@ -147,7 +151,7 @@ export const Footer: React.FC<FooterProps> = ({
       <div className="border-t border-white/10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
           <span>© {new Date().getFullYear()} {t.footer.copyright}</span>
-          <span>Free PDF • 300 DPI • US Letter &amp; A4</span>
+          <span>{t.card.freePdfSpec}</span>
         </div>
       </div>
     </footer>

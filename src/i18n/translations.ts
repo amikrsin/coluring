@@ -30,6 +30,7 @@ export interface TranslationDictionary {
     searchButton: string;
     popularLabel: string;
     freeNote: string;
+    uploadToColor: string;
   };
   sections: {
     comingUp: string;
@@ -44,8 +45,14 @@ export interface TranslationDictionary {
     viewAll: string;
     faqTitle: string;
     faqSub: string;
+    freshBadge: string;
+    communityRanked: string;
+    directoryBadge: string;
+    activeFormat: string;
   };
   time: {
+    inPrefix: string;
+    weekSingular: string;
     weeks: string;
     days: string;
     today: string;
@@ -53,7 +60,9 @@ export interface TranslationDictionary {
   };
   card: {
     pdf: string;
+    downloadPdf: string;
     colorOnline: string;
+    freePdfSpec: string;
     pages: string;
     page: string;
     views: string;
@@ -103,11 +112,38 @@ export interface TranslationDictionary {
     downloadPdf: string;
     paperSizeNote: string;
   };
+  pwa: {
+    installApp: string;
+    installFull: string;
+    addToHome: string;
+    guideTitleIos: string;
+    guideTitleDefault: string;
+    guideSub: string;
+    gotIt: string;
+    closeLabel: string;
+  };
+  cookie: {
+    notice: string;
+    privacyPolicy: string;
+    essentialOnly: string;
+    acceptAll: string;
+    dismissLabel: string;
+  };
+  offline: {
+    message: string;
+  };
   categories: Record<CategoryId, string>;
   footer: {
     tagline: string;
     languages: string;
     categories: string;
+    aboutLegal: string;
+    aboutUs: string;
+    contactUs: string;
+    privacyPolicy: string;
+    termsOfUse: string;
+    dmca: string;
+    cookieSettings: string;
     resources: string;
     deployGuide: string;
     sitemap: string;
@@ -134,6 +170,7 @@ const EN: TranslationDictionary = {
     searchButton: 'Search',
     popularLabel: 'Popular:',
     freeNote: '100% Free · Instant PDF · A4 & US Letter',
+    uploadToColor: 'Upload PDF or Image to Color',
   },
   sections: {
     comingUp: 'Coming Up',
@@ -148,8 +185,14 @@ const EN: TranslationDictionary = {
     viewAll: 'View all',
     faqTitle: 'Frequently Asked Questions',
     faqSub: 'Everything you need to know about printing A4 & US Letter sheets and coloring online.',
+    freshBadge: 'Fresh Printables',
+    communityRanked: 'Community Ranked',
+    directoryBadge: 'Directory',
+    activeFormat: 'Active Format',
   },
   time: {
+    inPrefix: 'In',
+    weekSingular: 'wk',
     weeks: 'wks',
     days: 'days',
     today: 'Today',
@@ -157,7 +200,9 @@ const EN: TranslationDictionary = {
   },
   card: {
     pdf: 'PDF',
+    downloadPdf: 'Download PDF',
     colorOnline: 'Color Online',
+    freePdfSpec: 'Free PDF • 300 DPI • US Letter & A4',
     pages: 'pages',
     page: 'page',
     views: 'views',
@@ -207,6 +252,27 @@ const EN: TranslationDictionary = {
     downloadPdf: 'Download PDF',
     paperSizeNote: 'Formatted for',
   },
+  pwa: {
+    installApp: 'Install App',
+    installFull: 'Install Clorzilla App',
+    addToHome: 'Add Clorzilla to Home Screen',
+    guideTitleIos: 'Install on iPhone / iPad',
+    guideTitleDefault: 'Install Clorzilla App',
+    guideSub: 'Color offline & launch full-screen from your home screen.',
+    gotIt: 'Got it',
+    closeLabel: 'Close install instructions',
+  },
+  cookie: {
+    notice:
+      'Clorzilla stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our',
+    privacyPolicy: 'Privacy Policy',
+    essentialOnly: 'Essential Only',
+    acceptAll: 'Accept All',
+    dismissLabel: 'Dismiss cookie notice',
+  },
+  offline: {
+    message: 'Offline Mode — Cached coloring pages are ready',
+  },
   categories: {
     animals: 'Animals',
     dinosaurs: 'Dinosaurs',
@@ -223,6 +289,13 @@ const EN: TranslationDictionary = {
     tagline: 'Crisp printable PDFs in A4 & US Letter plus an instant browser coloring studio powered by Cloudflare Pages & R2.',
     languages: 'Languages',
     categories: 'Collections',
+    aboutLegal: 'About & Legal',
+    aboutUs: 'About Clorzilla',
+    contactUs: 'Contact Us',
+    privacyPolicy: 'Privacy Policy',
+    termsOfUse: 'Terms of Use',
+    dmca: 'DMCA & Copyright',
+    cookieSettings: 'Cookie Settings',
     resources: 'Platform & Edge',
     deployGuide: 'Cloudflare R2 Deploy Guide',
     sitemap: 'Multilingual Sitemap',
@@ -252,6 +325,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       searchButton: 'Buscar',
       popularLabel: 'Populares:',
       freeNote: '100% Gratis · PDF Instantáneo · A4 y Carta US',
+      uploadToColor: 'Subir PDF o Imagen para Colorear',
     },
     sections: {
       comingUp: 'Próximos Eventos',
@@ -266,14 +340,29 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       viewAll: 'Ver todo',
       faqTitle: 'Preguntas Frecuentes',
       faqSub: 'Todo sobre la impresión en A4 / Carta y el estudio de colorear online.',
+      freshBadge: 'Nuevos Imprimibles',
+      communityRanked: 'Favoritos de la Comunidad',
+      directoryBadge: 'Directorio',
+      activeFormat: 'Formato activo',
     },
-    time: { weeks: 'sem', days: 'días', today: 'Hoy', tomorrow: 'Mañana' },
+    time: {
+      inPrefix: 'En',
+      weekSingular: 'sem',
+      weeks: 'sem',
+      days: 'días',
+      today: 'Hoy',
+      tomorrow: 'Mañana',
+    },
     card: {
       ...EN.card,
+      downloadPdf: 'Descargar PDF',
       colorOnline: 'Colorear Online',
+      freePdfSpec: 'PDF Gratis • 300 DPI • Carta US y A4',
       pages: 'páginas',
       page: 'página',
       views: 'vistas',
+      addToPrintSet: 'Añadir al Lote',
+      inPrintSet: 'En el Lote',
       openPack: 'Abrir Pack',
       easy: 'Fácil',
       medium: 'Medio',
@@ -308,6 +397,37 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       fit: 'Ajustar',
       customColor: 'Color',
       close: 'Cerrar',
+      downloading: 'Guardando...',
+    },
+    printTray: {
+      title: 'Tu Lote de Impresión',
+      empty: 'Tu lote de impresión está vacío',
+      emptySub: 'Pulsa el botón + en cualquier dibujo para crear un cuadernillo PDF personalizado.',
+      clearAll: 'Vaciar todo',
+      printAll: 'Imprimir Lote',
+      downloadPdf: 'Descargar PDF',
+      paperSizeNote: 'Formato seleccionado:',
+    },
+    pwa: {
+      installApp: 'Instalar App',
+      installFull: 'Instalar App de Clorzilla',
+      addToHome: 'Añadir Clorzilla al inicio',
+      guideTitleIos: 'Instalar en iPhone / iPad',
+      guideTitleDefault: 'Instalar App de Clorzilla',
+      guideSub: 'Colorea sin conexión y abre Clorzilla a pantalla completa desde tu inicio.',
+      gotIt: 'Entendido',
+      closeLabel: 'Cerrar instrucciones de instalación',
+    },
+    cookie: {
+      notice:
+        'Clorzilla guarda tu lote de impresión y tamaño de papel localmente en tu navegador. Socios publicitarios externos (como Google AdSense) pueden usar cookies para mostrar anuncios relevantes y mantener todos los dibujos gratis. Consulta nuestra',
+      privacyPolicy: 'Política de Privacidad',
+      essentialOnly: 'Solo esenciales',
+      acceptAll: 'Aceptar todo',
+      dismissLabel: 'Cerrar aviso de cookies',
+    },
+    offline: {
+      message: 'Modo sin conexión — Los dibujos en caché están listos',
     },
     categories: {
       animals: 'Animales',
@@ -320,6 +440,22 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Fichas Educativas',
       calendars: 'Calendarios',
       teachers: 'Para Profesores',
+    },
+    footer: {
+      tagline: 'PDFs nítidos en A4 y Carta US junto con un estudio interactivo para colorear en el navegador.',
+      languages: 'Idiomas',
+      categories: 'Colecciones',
+      aboutLegal: 'Información y Legal',
+      aboutUs: 'Sobre Clorzilla',
+      contactUs: 'Contacto',
+      privacyPolicy: 'Política de Privacidad',
+      termsOfUse: 'Términos de Uso',
+      dmca: 'DMCA y Derechos de Autor',
+      cookieSettings: 'Configuración de Cookies',
+      resources: 'Recursos',
+      deployGuide: 'Guía Cloudflare R2',
+      sitemap: 'Mapa del Sitio',
+      copyright: 'Clorzilla. Gratis para uso personal, familiar y escolar.',
     },
   },
   fr: {
@@ -336,6 +472,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'À imprimer',
     },
     hero: {
+      ...EN.hero,
       title: 'Coloriages Gratuits à Imprimer et à Colorier en Ligne',
       subtitle: 'PDF haute définition A4 et US Letter en un clic ou atelier de coloriage interactif — sans inscription.',
       searchPlaceholder: 'Rechercher coloriages, fêtes, fiches éducatives...',
@@ -344,6 +481,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Gratuit · PDF Immédiat · A4 & US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'À Venir',
       trendingThisWeek: 'Tendances de la Semaine',
       trendingSub: 'Les collections les plus téléchargées cette semaine.',
@@ -357,7 +495,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Questions Fréquentes',
       faqSub: 'Conseils d’impression A4 / US Letter et coloriage en ligne.',
     },
-    time: { weeks: 'sem', days: 'jours', today: 'Aujourd’hui', tomorrow: 'Demain' },
+    time: { inPrefix: 'Dans', weekSingular: 'sem', weeks: 'sem', days: 'jours', today: 'Aujourd’hui', tomorrow: 'Demain' },
     card: {
       ...EN.card,
       colorOnline: 'Colorier en ligne',
@@ -414,6 +552,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'Druckset',
     },
     hero: {
+      ...EN.hero,
       title: 'Kostenlose Ausmalbilder zum Ausdrucken & Online Ausmalen',
       subtitle: 'Gestochen scharfe A4- & US-Letter-PDFs mit einem Klick herunterladen oder direkt im Browser ausmalen.',
       searchPlaceholder: 'Suche nach Ausmalbildern, Feiertagen, Arbeitsblättern...',
@@ -422,6 +561,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Kostenlos · Sofort-PDF · A4 & US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'Demnächst',
       trendingThisWeek: 'Trends dieser Woche',
       trendingSub: 'Die am schnellsten wachsenden Malvorlagen dieser Woche.',
@@ -435,7 +575,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Häufige Fragen',
       faqSub: 'Alles über A4/US-Letter-Druck und unser Online-Malstudio.',
     },
-    time: { weeks: 'Wo.', days: 'Tage', today: 'Heute', tomorrow: 'Morgen' },
+    time: { inPrefix: 'In', weekSingular: 'Wo.', weeks: 'Wo.', days: 'Tage', today: 'Heute', tomorrow: 'Morgen' },
     card: {
       ...EN.card,
       colorOnline: 'Online Ausmalen',
@@ -492,6 +632,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'Imprimir',
     },
     hero: {
+      ...EN.hero,
       title: 'Desenhos para Colorir Grátis para Imprimir e Pintar Online',
       subtitle: 'PDFs vetoriais em A4 e Carta US instantâneos ou pinte direto no navegador — sem cadastro.',
       searchPlaceholder: 'Buscar desenhos para colorir, feriados, atividades...',
@@ -500,6 +641,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Grátis · PDF Instantâneo · A4 & US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'Próximas Datas',
       trendingThisWeek: 'Em Alta na Semana',
       trendingSub: 'As coleções mais procuradas por famílias e escolas.',
@@ -513,7 +655,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Perguntas Frequentes',
       faqSub: 'Dúvidas sobre impressão A4/Carta e pintura online.',
     },
-    time: { weeks: 'sem', days: 'dias', today: 'Hoje', tomorrow: 'Amanhã' },
+    time: { inPrefix: 'Em', weekSingular: 'sem', weeks: 'sem', days: 'dias', today: 'Hoje', tomorrow: 'Amanhã' },
     card: {
       ...EN.card,
       colorOnline: 'Colorir Online',
@@ -552,6 +694,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'Stampa',
     },
     hero: {
+      ...EN.hero,
       title: 'Disegni da Colorare Gratis da Stampare e Colorare Online',
       subtitle: 'PDF nitidi in formato A4 e US Letter con un clic o colora direttamente online senza registrazione.',
       searchPlaceholder: 'Cerca disegni, festività, schede didattiche...',
@@ -560,6 +703,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Gratis · PDF Immediato · A4 & US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'In Arrivo',
       trendingThisWeek: 'Di Tendenza Questa Settimana',
       trendingSub: 'Le raccolte più amate questa settimana.',
@@ -573,7 +717,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Domande Frequenti',
       faqSub: 'Tutto sulla stampa A4/US Letter e la colorazione online.',
     },
-    time: { weeks: 'sett', days: 'giorni', today: 'Oggi', tomorrow: 'Domani' },
+    time: { inPrefix: 'Tra', weekSingular: 'sett', weeks: 'sett', days: 'giorni', today: 'Oggi', tomorrow: 'Domani' },
     card: {
       ...EN.card,
       colorOnline: 'Colora Online',
@@ -612,6 +756,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'Printset',
     },
     hero: {
+      ...EN.hero,
       title: 'Gratis Kleurplaten om te Printen & Online in te Kleuren',
       subtitle: 'Directe A4 & US Letter PDF’s zonder account, of kleur direct online met onze slimme verfemmer.',
       searchPlaceholder: 'Zoek kleurplaten, feestdagen, werkbladen...',
@@ -620,6 +765,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Gratis · Direct PDF · A4 & US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'Binnenkort',
       trendingThisWeek: 'Trending Deze Week',
       trendingSub: 'De snelst groeiende kleurplaten van deze week.',
@@ -633,7 +779,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Veelgestelde Vragen',
       faqSub: 'Alles over printen op A4/US Letter en online kleuren.',
     },
-    time: { weeks: 'wkn', days: 'dgn', today: 'Vandaag', tomorrow: 'Morgen' },
+    time: { inPrefix: 'Over', weekSingular: 'wk', weeks: 'wkn', days: 'dgn', today: 'Vandaag', tomorrow: 'Morgen' },
     card: {
       ...EN.card,
       colorOnline: 'Online Kleuren',
@@ -672,6 +818,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printSet: 'Do druku',
     },
     hero: {
+      ...EN.hero,
       title: 'Darmowe Kolorowanki do Druku PDF i Kolorowania Online',
       subtitle: 'Pobierz czyste pliki PDF w formacie A4 i US Letter jednym kliknięciem lub koloruj od razu w przeglądarce.',
       searchPlaceholder: 'Szukaj kolorowanek, świąt, kart pracy...',
@@ -680,6 +827,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       freeNote: '100% Za darmo · Natychmiastowy PDF · A4 i US Letter',
     },
     sections: {
+      ...EN.sections,
       comingUp: 'Nadchodzące',
       trendingThisWeek: 'Trendy w tym tygodniu',
       trendingSub: 'Najszybciej zyskujące popularność zestawy do druku.',
@@ -693,7 +841,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       faqTitle: 'Często Zadawane Pytania',
       faqSub: 'Wszystko o druku A4/US Letter i kolorowaniu online.',
     },
-    time: { weeks: 'tyg.', days: 'dni', today: 'Dzisiaj', tomorrow: 'Jutro' },
+    time: { inPrefix: 'Za', weekSingular: 'tydz.', weeks: 'tyg.', days: 'dni', today: 'Dzisiaj', tomorrow: 'Jutro' },
     card: {
       ...EN.card,
       colorOnline: 'Koloruj Online',

@@ -7,6 +7,7 @@ import {
   Plus,
   Check,
   Link2,
+  Share2,
   Loader2,
   FileText,
   Sparkles,
@@ -192,8 +193,10 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     window.print();
   };
 
+  const getShareUrl = () => `${window.location.origin}/page/${sheet.id}`;
+
   const handleCopyShareLink = async () => {
-    const shareUrl = `${window.location.origin}/page/${sheet.id}`;
+    const shareUrl = getShareUrl();
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -201,6 +204,24 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     } catch {
       // Clipboard API unavailable
     }
+  };
+
+  const handleNativeShare = async () => {
+    const shareUrl = getShareUrl();
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${title} – Free Printable Coloring Page | Clorzilla`,
+          text: description,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        // User canceled native share sheet; do not treat as error
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopyShareLink();
   };
 
   const handleAnchorNav = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
@@ -303,23 +324,36 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               <span>
                 Free PDF • 300 DPI • {paperSize === 'letter' ? 'US Letter (8.5×11 in)' : 'A4 (210×297 mm)'}
               </span>
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="inline-flex items-center gap-1.5 font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946] transition-colors cursor-pointer"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[#16A34A]" />
-                    <span className="text-[#16A34A]">Link Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>Copy Share Link</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="inline-flex items-center gap-1.5 font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946] transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share</span>
+                </button>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-700">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex items-center gap-1.5 font-bold text-[#0F1E36] dark:text-slate-200 hover:text-[#E63946] transition-colors cursor-pointer"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <span className="text-[#16A34A]">Link Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Copy Link</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

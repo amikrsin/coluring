@@ -1,5 +1,6 @@
 import React from 'react';
 import { Cookie, X } from 'lucide-react';
+import { TranslationDictionary } from '../i18n/translations';
 
 export const COOKIE_CONSENT_STORAGE_KEY = 'colorworld_cookie_consent_v1';
 
@@ -25,6 +26,7 @@ export function saveCookieConsent(status: 'accepted' | 'essential'): void {
 
 interface CookieConsentBannerProps {
   visible: boolean;
+  t?: TranslationDictionary;
   onAcceptAll: () => void;
   onEssentialOnly: () => void;
   onOpenPrivacyPolicy: () => void;
@@ -32,11 +34,21 @@ interface CookieConsentBannerProps {
 
 export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   visible,
+  t,
   onAcceptAll,
   onEssentialOnly,
   onOpenPrivacyPolicy,
 }) => {
   if (!visible) return null;
+
+  const c = t?.cookie || {
+    notice:
+      'Clorzilla stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our',
+    privacyPolicy: 'Privacy Policy',
+    essentialOnly: 'Essential Only',
+    acceptAll: 'Accept All',
+    dismissLabel: 'Dismiss cookie notice',
+  };
 
   return (
     <div
@@ -50,13 +62,13 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
             <Cookie className="w-4 h-4" />
           </span>
           <p className="text-xs sm:text-[13px] text-[#334155] dark:text-slate-300 leading-relaxed min-w-0">
-            Clorzilla stores your Print Set and paper size locally in your browser. Third-party ad partners (such as Google AdSense) may use cookies to display relevant ads and keep all printables free. Read our{' '}
+            {c.notice}{' '}
             <button
               type="button"
               onClick={onOpenPrivacyPolicy}
               className="font-bold text-[#E63946] hover:underline cursor-pointer"
             >
-              Privacy Policy
+              {c.privacyPolicy}
             </button>
             .
           </p>
@@ -68,19 +80,19 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
             onClick={onEssentialOnly}
             className="h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#475569] dark:text-slate-300 hover:bg-[#FAF8F5] dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            Essential Only
+            {c.essentialOnly}
           </button>
           <button
             type="button"
             onClick={onAcceptAll}
             className="h-9 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
           >
-            Accept All
+            {c.acceptAll}
           </button>
           <button
             type="button"
             onClick={onEssentialOnly}
-            aria-label="Dismiss cookie notice"
+            aria-label={c.dismissLabel}
             className="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-[#64748B] flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
