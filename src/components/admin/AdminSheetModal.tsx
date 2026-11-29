@@ -188,7 +188,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
 
   if (!open) return null;
 
-  const useWorkerR2 = Boolean(workerR2Connected && adminToken);
+  const useWorkerR2 = Boolean(adminToken && (workerR2Connected || !isR2Ready(r2Settings)));
   const r2Ready = useWorkerR2 || isR2Ready(r2Settings);
   const selectedCategoryObj = categories.find((c) => c.id === category);
   const availableSubcategories = selectedCategoryObj?.subcategories || [];
@@ -419,7 +419,7 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
     if (selectedFile && uploadStage !== 'done') {
       if (!r2Ready) {
         setError(
-          'Cloudflare R2 is not connected yet. Configure R2 settings or attach the COLORING_BUCKET binding before saving an uploaded image.'
+          'R2 storage is not connected in this preview. Click "Setup R2" to enter R2 API keys, or deploy to Cloudflare with [[r2_buckets]] configured in wrangler.toml.'
         );
         return;
       }

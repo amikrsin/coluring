@@ -69,6 +69,38 @@ export interface CloudflareEnv {
   PUBLIC_ORIGIN?: string;
   ADMIN_PIN?: string;
   ADMIN_SESSION_SECRET?: string;
+  [key: string]: unknown;
+}
+
+function resolveR2Bucket(env: CloudflareEnv): R2BucketLike | undefined {
+  if (env.COLORING_BUCKET) return env.COLORING_BUCKET;
+  for (const val of Object.values(env)) {
+    if (
+      val &&
+      typeof val === 'object' &&
+      typeof (val as { get?: unknown }).get === 'function' &&
+      typeof (val as { put?: unknown }).put === 'function' &&
+      typeof (val as { head?: unknown }).head === 'function'
+    ) {
+      return val as R2BucketLike;
+    }
+  }
+  return undefined;
+}
+
+function resolveD1Database(env: CloudflareEnv): D1DatabaseLike | undefined {
+  if (env.DB) return env.DB;
+  for (const val of Object.values(env)) {
+    if (
+      val &&
+      typeof val === 'object' &&
+      typeof (val as { prepare?: unknown }).prepare === 'function' &&
+      typeof (val as { batch?: unknown }).batch === 'function'
+    ) {
+      return val as D1DatabaseLike;
+    }
+  }
+  return undefined;
 }
 
 interface DynamicMetric {
@@ -548,8 +580,17 @@ function guessContentType(key: string): string {
 
 export async function handleEdgeRequest(
   request: Request,
-  env: CloudflareEnv = {}
+  rawEnv: CloudflareEnv = {}
 ): Promise<Response> {
+  const resolvedR2 = resolveR2Bucket(rawEnv);
+  const resolvedDb = resolveD1Database(rawEnv);
+  const env: CloudflareEnv = new Proxy(rawEnv, {
+    get(target, prop, receiver) {
+      if (prop === 'COLORING_BUCKET') return resolvedR2;
+      if (prop === 'DB') return resolvedDb;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
   const url = new URL(request.url);
   const path = url.pathname;
 
@@ -822,7 +863,10 @@ export async function handleEdgeRequest(
     }
     if (!env.COLORING_BUCKET) {
       return adminJsonResponse(
-        { error: 'Cloudflare R2 binding (COLORING_BUCKET) is not attached to this Worker.' },
+        {
+          error:
+            'No R2 bucket is attached to this Worker. Add [[r2_buckets]] with binding = "COLORING_BUCKET" and your bucket_name to wrangler.toml (Git deploys clear Dashboard-only bindings), or enter R2 API keys in Admin Settings.',
+        },
         503
       );
     }

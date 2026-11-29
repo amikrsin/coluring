@@ -113,7 +113,7 @@ export const AdminBatchUploadModal: React.FC<AdminBatchUploadModalProps> = ({
 
   if (!open) return null;
 
-  const useWorkerR2 = Boolean(workerR2Connected && adminToken);
+  const useWorkerR2 = Boolean(adminToken && (workerR2Connected || !isR2Ready(r2Settings)));
   const r2Ready = useWorkerR2 || isR2Ready(r2Settings);
   const selectedCatObj = categories.find((c) => c.id === category);
   const availableSubcats = selectedCatObj?.subcategories || [];
