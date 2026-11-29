@@ -5,8 +5,6 @@ import {
   ShieldCheck,
   KeyRound,
   Loader2,
-  Database,
-  HardDrive,
 } from 'lucide-react';
 import {
   CloudStatus,
@@ -73,13 +71,9 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
     };
   }, []);
 
-  const cloudAuthEnabled =
-    status.d1Bound || status.r2Bound || status.pinConfigured;
-  const isFirstRunSetup = cloudAuthEnabled && status.needsFirstRunClaim;
+  const serverAuthEnabled = status.serverAuthEnabled;
+  const isFirstRunSetup = serverAuthEnabled && status.needsFirstRunClaim;
   const expectedPreviewPin = getConfiguredAdminPin();
-  const isDefaultPreviewPin = !(
-    import.meta.env.VITE_ADMIN_PIN as string | undefined
-  )?.trim();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,8 +85,8 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
       return;
     }
 
-    // Server-verified Cloudflare Worker auth (Bearer token kept strictly in JS memory)
-    if (cloudAuthEnabled) {
+    // Server-verified auth (Bearer token kept strictly in JS memory)
+    if (serverAuthEnabled) {
       if (isFirstRunSetup) {
         if (trimmed.length < 6) {
           setError('Choose a PIN of at least 6 characters.');
@@ -109,12 +103,15 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
           setError(claimed.error);
           return;
         }
-        const updatedStatus: CloudStatus = {
-          ...status,
-          adminClaimed: true,
-          needsFirstRunClaim: false,
-        };
-        onUnlock({ token: claimed.token, status: updatedStatus });
+        onUnlock({
+          token: claimed.token,
+          status: {
+            serverAuthEnabled: true,
+            d1Bound: claimed.d1Bound,
+            r2Bound: claimed.r2Bound,
+            needsFirstRunClaim: false,
+          },
+        });
         return;
       }
 
@@ -129,11 +126,19 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
         setPin('');
         return;
       }
-      onUnlock({ token: res.token, status });
+      onUnlock({
+        token: res.token,
+        status: {
+          serverAuthEnabled: true,
+          d1Bound: res.d1Bound,
+          r2Bound: res.r2Bound,
+          needsFirstRunClaim: false,
+        },
+      });
       return;
     }
 
-    // Local preview fallback (when no Cloudflare D1/R2 or ADMIN_PIN secret is bound)
+    // Local preview fallback when running offline without server auth
     if (trimmed === expectedPreviewPin) {
       try {
         sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
@@ -160,9 +165,7 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
                 {isFirstRunSetup ? 'Set Up Admin PIN' : 'Admin Catalog Manager'}
               </h1>
               <p className="text-xs text-[#64748B] dark:text-slate-400">
-                {cloudAuthEnabled
-                  ? 'Cloudflare Workers D1 & R2 Admin'
-                  : 'Local-first catalog editor'}
+                Authorized access only
               </p>
             </div>
           </div>
@@ -176,39 +179,16 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
           </button>
         </div>
 
-        {/* Live Binding Connection Indicator */}
-        {!checkingStatus && (status.d1Bound || status.r2Bound) && (
-          <div className="mb-5 rounded-xl bg-[#FAF8F5] dark:bg-slate-900/70 border border-[#E2E8F0] dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-[#334155] dark:text-slate-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Database
-                className={`w-3.5 h-3.5 ${
-                  status.d1Bound ? 'text-[#2A9D8F]' : 'text-[#94A3B8]'
-                }`}
-              />
-              <span>D1: {status.d1Bound ? 'Connected' : 'Unbound'}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <HardDrive
-                className={`w-3.5 h-3.5 ${
-                  status.r2Bound ? 'text-[#2A9D8F]' : 'text-[#94A3B8]'
-                }`}
-              />
-              <span>R2: {status.r2Bound ? 'Connected' : 'Unbound'}</span>
-            </span>
-          </div>
-        )}
-
         {checkingStatus ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs font-bold text-[#64748B]">
             <Loader2 className="w-4 h-4 animate-spin text-[#2A9D8F]" />
-            <span>Checking Cloudflare Worker bindings...</span>
+            <span>Loading sign-in...</span>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {isFirstRunSetup && (
               <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                Choose your private Admin PIN to protect Cloudflare D1 catalog saves and R2 uploads. This one-time setup locks automatically once saved (and can also be overridden anytime with the{' '}
-                <span className="font-mono font-bold">ADMIN_PIN</span> Cloudflare secret).
+                Choose a private Admin PIN (at least 6 characters) to protect catalog management. This one-time setup locks automatically once saved.
               </p>
             )}
 
@@ -291,28 +271,8 @@ export const AdminPinGate: React.FC<AdminPinGateProps> = ({
           </form>
         )}
 
-        <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-slate-800 text-xs text-[#64748B] dark:text-slate-400 space-y-1">
-          {cloudAuthEnabled ? (
-            <p>
-              {status.pinConfigured
-                ? 'Verified on the server via your Cloudflare Worker ADMIN_PIN secret.'
-                : 'Verified on the server against your hashed PIN in Cloudflare D1.'}
-            </p>
-          ) : isDefaultPreviewPin ? (
-            <p>
-              Preview PIN:{' '}
-              <span className="font-mono font-bold text-[#0F1E36] dark:text-slate-200">
-                123456
-              </span>{' '}
-              (on Cloudflare live, set the{' '}
-              <span className="font-mono">ADMIN_PIN</span> Worker secret).
-            </p>
-          ) : (
-            <p>
-              Local preview PIN is configured via <span className="font-mono">VITE_ADMIN_PIN</span>.
-            </p>
-          )}
-          <p>Admin session tokens are kept in memory only and cleared when locked or refreshed.</p>
+        <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-slate-800 text-xs text-[#64748B] dark:text-slate-400">
+          <p>Admin sessions stay in memory only and clear automatically when locked or refreshed.</p>
         </div>
       </div>
     </div>

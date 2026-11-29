@@ -567,7 +567,7 @@ export async function handleEdgeRequest(
     });
   }
 
-  // 0. Cloud Status (tells /admin whether Cloudflare D1 & R2 bindings are live)
+  // 0. Public Auth Mode Check (never exposes backend database/storage details before login)
   if (path === '/api/cloud-status' && request.method === 'GET') {
     const d1Bound = Boolean(env.DB);
     const r2Bound = Boolean(env.COLORING_BUCKET);
@@ -581,10 +581,7 @@ export async function handleEdgeRequest(
       }
     }
     return adminJsonResponse({
-      d1Bound,
-      r2Bound,
-      pinConfigured,
-      adminClaimed,
+      serverAuthEnabled: d1Bound || r2Bound || pinConfigured,
       needsFirstRunClaim: (d1Bound || r2Bound) && !pinConfigured && !adminClaimed,
     });
   }
@@ -642,13 +639,13 @@ export async function handleEdgeRequest(
   if (path === '/api/admin/claim' && request.method === 'POST') {
     if (env.ADMIN_PIN?.trim()) {
       return adminJsonResponse(
-        { error: 'Admin PIN is already configured via Cloudflare Secrets.' },
+        { error: 'Admin access is already configured. Please sign in.' },
         409
       );
     }
     if (!env.DB) {
       return adminJsonResponse(
-        { error: 'Cloudflare D1 database binding (DB) is required to claim an admin PIN.' },
+        { error: 'Admin setup is unavailable in this environment.' },
         503
       );
     }
@@ -657,7 +654,7 @@ export async function handleEdgeRequest(
     try {
       body = (await request.json()) as { pin?: string };
     } catch {
-      return adminJsonResponse({ error: 'Invalid JSON body.' }, 400);
+      return adminJsonResponse({ error: 'Invalid request.' }, 400);
     }
 
     const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
@@ -672,7 +669,7 @@ export async function handleEdgeRequest(
     const existing = await getClaimedAdminAuth(env);
     if (existing) {
       return adminJsonResponse(
-        { error: 'Admin PIN has already been claimed. Please sign in.' },
+        { error: 'Admin PIN has already been set. Please sign in.' },
         409
       );
     }
@@ -692,13 +689,21 @@ export async function handleEdgeRequest(
     const stored = await getClaimedAdminAuth(env);
     if (!stored || stored.pin_hash !== hashHex) {
       return adminJsonResponse(
-        { error: 'Admin PIN was already claimed by another request.' },
+        { error: 'Admin PIN has already been set. Please sign in.' },
         409
       );
     }
 
     const session = await issueAdminToken(env);
-    return adminJsonResponse({ ok: true, ...session }, 201);
+    return adminJsonResponse(
+      {
+        ok: true,
+        ...session,
+        d1Bound: Boolean(env.DB),
+        r2Bound: Boolean(env.COLORING_BUCKET),
+      },
+      201
+    );
   }
 
   // 0d. Server-Verified Admin Login (validates against ADMIN_PIN secret or D1 PBKDF2 hash)
@@ -707,7 +712,7 @@ export async function handleEdgeRequest(
     try {
       body = (await request.json()) as { pin?: string };
     } catch {
-      return adminJsonResponse({ error: 'Invalid JSON body.' }, 400);
+      return adminJsonResponse({ error: 'Invalid request.' }, 400);
     }
 
     const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
@@ -725,7 +730,12 @@ export async function handleEdgeRequest(
         return adminJsonResponse({ error: 'Incorrect Admin PIN.' }, 401);
       }
       const session = await issueAdminToken(env);
-      return adminJsonResponse({ ok: true, ...session });
+      return adminJsonResponse({
+        ok: true,
+        ...session,
+        d1Bound: Boolean(env.DB),
+        r2Bound: Boolean(env.COLORING_BUCKET),
+      });
     }
 
     if (env.DB) {
@@ -741,11 +751,16 @@ export async function handleEdgeRequest(
         return adminJsonResponse({ error: 'Incorrect Admin PIN.' }, 401);
       }
       const session = await issueAdminToken(env);
-      return adminJsonResponse({ ok: true, ...session });
+      return adminJsonResponse({
+        ok: true,
+        ...session,
+        d1Bound: Boolean(env.DB),
+        r2Bound: Boolean(env.COLORING_BUCKET),
+      });
     }
 
     return adminJsonResponse(
-      { error: 'Cloudflare D1/R2 admin auth is not configured in this environment.' },
+      { error: 'Admin authentication is unavailable in this environment.' },
       503
     );
   }
@@ -812,25 +827,64 @@ export async function handleEdgeRequest(
       );
     }
 
-    let body: {
-      categorySlug?: string;
-      slug?: string;
-      webpBase64?: string;
-      pdfBase64?: string;
-    };
-    try {
-      body = (await request.json()) as {
+    let categorySlug = 'general';
+    let slug = '';
+    let webpBytes: Uint8Array | null = null;
+    let pdfBytes: Uint8Array | null = null;
+
+    const contentType = (request.headers.get('content-type') || '').toLowerCase();
+
+    if (contentType.includes('multipart/form-data')) {
+      try {
+        const form = await request.formData();
+        categorySlug = String(form.get('categorySlug') || 'general').trim().toLowerCase();
+        slug = String(form.get('slug') || '').trim().toLowerCase();
+
+        const webpPart = form.get('webp');
+        const pdfPart = form.get('pdf');
+
+        if (webpPart && typeof webpPart !== 'string') {
+          const buf = await (webpPart as Blob).arrayBuffer();
+          if (buf.byteLength > 0 && buf.byteLength <= MAX_WEBP_BYTES) {
+            webpBytes = new Uint8Array(buf);
+          }
+        }
+        if (pdfPart && typeof pdfPart !== 'string') {
+          const buf = await (pdfPart as Blob).arrayBuffer();
+          if (buf.byteLength > 0 && buf.byteLength <= MAX_PDF_BYTES) {
+            pdfBytes = new Uint8Array(buf);
+          }
+        }
+      } catch {
+        return adminJsonResponse({ error: 'Invalid multipart upload payload.' }, 400);
+      }
+    } else {
+      let body: {
         categorySlug?: string;
         slug?: string;
         webpBase64?: string;
         pdfBase64?: string;
       };
-    } catch {
-      return adminJsonResponse({ error: 'Invalid JSON upload payload.' }, 400);
-    }
+      try {
+        body = (await request.json()) as {
+          categorySlug?: string;
+          slug?: string;
+          webpBase64?: string;
+          pdfBase64?: string;
+        };
+      } catch {
+        return adminJsonResponse({ error: 'Invalid upload payload.' }, 400);
+      }
 
-    const categorySlug = (body.categorySlug || 'general').trim().toLowerCase();
-    const slug = (body.slug || '').trim().toLowerCase();
+      categorySlug = (body.categorySlug || 'general').trim().toLowerCase();
+      slug = (body.slug || '').trim().toLowerCase();
+      webpBytes = body.webpBase64
+        ? decodeBase64Bytes(body.webpBase64, MAX_WEBP_BYTES)
+        : null;
+      pdfBytes = body.pdfBase64
+        ? decodeBase64Bytes(body.pdfBase64, MAX_PDF_BYTES)
+        : null;
+    }
 
     if (!SLUG_RE.test(categorySlug) || !SLUG_RE.test(slug)) {
       return adminJsonResponse(
@@ -838,13 +892,6 @@ export async function handleEdgeRequest(
         400
       );
     }
-
-    const webpBytes = body.webpBase64
-      ? decodeBase64Bytes(body.webpBase64, MAX_WEBP_BYTES)
-      : null;
-    const pdfBytes = body.pdfBase64
-      ? decodeBase64Bytes(body.pdfBase64, MAX_PDF_BYTES)
-      : null;
 
     if (!webpBytes || !isValidWebpBytes(webpBytes)) {
       return adminJsonResponse(
@@ -862,22 +909,32 @@ export async function handleEdgeRequest(
     const webpKey = `webp/${categorySlug}/${slug}.webp`;
     const pdfKey = `pdf/${categorySlug}/${slug}.pdf`;
 
-    await env.COLORING_BUCKET.put(webpKey, webpBytes, {
+    const webpBuffer = webpBytes.buffer.slice(
+      webpBytes.byteOffset,
+      webpBytes.byteOffset + webpBytes.byteLength
+    ) as ArrayBuffer;
+    const pdfBuffer = pdfBytes.buffer.slice(
+      pdfBytes.byteOffset,
+      pdfBytes.byteOffset + pdfBytes.byteLength
+    ) as ArrayBuffer;
+
+    await env.COLORING_BUCKET.put(webpKey, webpBuffer, {
       httpMetadata: {
         contentType: 'image/webp',
-        cacheControl: 'public, max-age=31536000, immutable',
+        cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
       },
     });
 
-    await env.COLORING_BUCKET.put(pdfKey, pdfBytes, {
+    await env.COLORING_BUCKET.put(pdfKey, pdfBuffer, {
       httpMetadata: {
         contentType: 'application/pdf',
-        cacheControl: 'public, max-age=31536000, immutable',
+        cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
         contentDisposition: `attachment; filename="colorworld-${slug}.pdf"`,
       },
     });
 
-    const previewWebpUrl = `/cdn/${webpKey}`;
+    const versionTag = Date.now().toString(36);
+    const previewWebpUrl = `/cdn/${webpKey}?v=${versionTag}`;
     const pdfUrl = `/cdn/${pdfKey}`;
 
     return adminJsonResponse({
@@ -892,7 +949,12 @@ export async function handleEdgeRequest(
 
   // 1. Cloudflare R2 CDN Proxy Route: GET / HEAD /cdn/*
   if (path.startsWith('/cdn/') && (request.method === 'GET' || request.method === 'HEAD')) {
-    const objectKey = path.replace(/^\/cdn\//, '').replace(/^\/+/, '');
+    let objectKey = path.replace(/^\/cdn\//, '').replace(/^\/+/, '');
+    try {
+      objectKey = decodeURIComponent(objectKey);
+    } catch {
+      return jsonResponse({ error: 'Invalid asset path' }, 400);
+    }
     if (!objectKey || objectKey.includes('..') || objectKey.includes('\\')) {
       return jsonResponse({ error: 'Invalid asset path' }, 400);
     }
@@ -906,8 +968,9 @@ export async function handleEdgeRequest(
           'Content-Type',
           r2Object.httpMetadata?.contentType || guessContentType(objectKey)
         );
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
         headers.set('Access-Control-Allow-Origin', '*');
+        headers.set('X-Content-Type-Options', 'nosniff');
         if (r2Object.httpEtag) {
           headers.set('ETag', r2Object.httpEtag);
         }
@@ -916,7 +979,10 @@ export async function handleEdgeRequest(
           const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '-') || 'coloring-page.pdf';
           headers.set('Content-Disposition', `attachment; filename="${safeFilename}"`);
         }
-        return new Response(r2Object.body, { status: 200, headers });
+        return new Response(request.method === 'HEAD' ? null : r2Object.body, {
+          status: 200,
+          headers,
+        });
       }
     }
 

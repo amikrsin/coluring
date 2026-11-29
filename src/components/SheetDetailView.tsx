@@ -62,8 +62,21 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const dedicatedPreviewUrl =
+    sheet.thumbnailUrl &&
+    !sheet.thumbnailUrl.startsWith('/cdn/thumbs/') &&
+    !sheet.thumbnailUrl.toLowerCase().endsWith('.pdf')
+      ? sheet.thumbnailUrl
+      : sheet.lineArtUrl &&
+        !sheet.lineArtUrl.startsWith('/cdn/lineart/') &&
+        !sheet.lineArtUrl.startsWith('/cdn/thumbs/') &&
+        !sheet.lineArtUrl.toLowerCase().endsWith('.pdf')
+      ? sheet.lineArtUrl
+      : '';
+  const needsPdfPreview = Boolean(sheet.sourcePdfUrl && !dedicatedPreviewUrl);
+
   useEffect(() => {
-    if (!sheet.sourcePdfUrl) {
+    if (!needsPdfPreview || !sheet.sourcePdfUrl) {
       setPdfPreviewUrl(null);
       return;
     }
@@ -78,11 +91,11 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sheet.sourcePdfUrl, sheet.id]);
+  }, [needsPdfPreview, sheet.sourcePdfUrl, sheet.id]);
 
-  const previewSrc = sheet.sourcePdfUrl
+  const previewSrc = needsPdfPreview
     ? pdfPreviewUrl || ''
-    : sheet.lineArtUrl || sheet.thumbnailUrl || fallbackArtUri;
+    : dedicatedPreviewUrl || sheet.lineArtUrl || sheet.thumbnailUrl || fallbackArtUri;
 
   const difficultyLabel =
     sheet.difficulty === 'easy'

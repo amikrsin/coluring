@@ -7,30 +7,18 @@ import {
 } from './r2-upload';
 
 export interface CloudStatus {
+  serverAuthEnabled: boolean;
   d1Bound: boolean;
   r2Bound: boolean;
-  pinConfigured: boolean;
-  adminClaimed: boolean;
   needsFirstRunClaim: boolean;
 }
 
 export const DEFAULT_CLOUD_STATUS: CloudStatus = {
+  serverAuthEnabled: false,
   d1Bound: false,
   r2Bound: false,
-  pinConfigured: false,
-  adminClaimed: false,
   needsFirstRunClaim: false,
 };
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
-}
 
 export async function fetchCloudStatus(): Promise<CloudStatus> {
   try {
@@ -41,10 +29,9 @@ export async function fetchCloudStatus(): Promise<CloudStatus> {
     if (!res.ok) return { ...DEFAULT_CLOUD_STATUS };
     const data = (await res.json()) as Partial<CloudStatus>;
     return {
-      d1Bound: Boolean(data.d1Bound),
-      r2Bound: Boolean(data.r2Bound),
-      pinConfigured: Boolean(data.pinConfigured),
-      adminClaimed: Boolean(data.adminClaimed),
+      serverAuthEnabled: Boolean(data.serverAuthEnabled),
+      d1Bound: false,
+      r2Bound: false,
       needsFirstRunClaim: Boolean(data.needsFirstRunClaim),
     };
   } catch {
@@ -84,7 +71,10 @@ export async function fetchLiveCatalogFromD1(): Promise<{
 
 export async function loginAdminCloud(
   pin: string
-): Promise<{ ok: true; token: string; expiresAt: number } | { ok: false; error: string; needsClaim?: boolean }> {
+): Promise<
+  | { ok: true; token: string; expiresAt: number; d1Bound: boolean; r2Bound: boolean }
+  | { ok: false; error: string; needsClaim?: boolean }
+> {
   try {
     const res = await fetch('/api/admin/login', {
       method: 'POST',
@@ -95,6 +85,8 @@ export async function loginAdminCloud(
       ok?: boolean;
       token?: string;
       expiresAt?: number;
+      d1Bound?: boolean;
+      r2Bound?: boolean;
       error?: string;
       needsClaim?: boolean;
     };
@@ -109,15 +101,20 @@ export async function loginAdminCloud(
       ok: true,
       token: data.token,
       expiresAt: data.expiresAt || Date.now() + 12 * 60 * 60 * 1000,
+      d1Bound: Boolean(data.d1Bound),
+      r2Bound: Boolean(data.r2Bound),
     };
   } catch {
-    return { ok: false, error: 'Unable to reach Cloudflare Worker login endpoint.' };
+    return { ok: false, error: 'Unable to reach sign-in service.' };
   }
 }
 
 export async function claimAdminCloudPin(
   pin: string
-): Promise<{ ok: true; token: string; expiresAt: number } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; token: string; expiresAt: number; d1Bound: boolean; r2Bound: boolean }
+  | { ok: false; error: string }
+> {
   try {
     const res = await fetch('/api/admin/claim', {
       method: 'POST',
@@ -128,6 +125,8 @@ export async function claimAdminCloudPin(
       ok?: boolean;
       token?: string;
       expiresAt?: number;
+      d1Bound?: boolean;
+      r2Bound?: boolean;
       error?: string;
     };
     if (!res.ok || !data.token) {
@@ -137,9 +136,11 @@ export async function claimAdminCloudPin(
       ok: true,
       token: data.token,
       expiresAt: data.expiresAt || Date.now() + 12 * 60 * 60 * 1000,
+      d1Bound: Boolean(data.d1Bound),
+      r2Bound: Boolean(data.r2Bound),
     };
   } catch {
-    return { ok: false, error: 'Unable to reach Cloudflare Worker setup endpoint.' };
+    return { ok: false, error: 'Unable to reach setup service.' };
   }
 }
 
@@ -191,25 +192,22 @@ export async function uploadAssetsViaWorkerR2(params: {
   }
 
   params.onStageChange?.('uploading-webp');
-  const webpBase64 = uint8ToBase64(params.assets.webpBytes);
-  params.onStageChange?.('uploading-pdf');
-  const pdfBase64 = uint8ToBase64(params.assets.pdfBytes);
+  const form = new FormData();
+  form.append('categorySlug', cleanCategory);
+  form.append('slug', cleanSlug);
+  form.append('webp', params.assets.webpBlob, `${cleanSlug}.webp`);
+  form.append('pdf', params.assets.pdfBlob, `${cleanSlug}.pdf`);
 
+  params.onStageChange?.('uploading-pdf');
   const res = await fetch('/api/admin/upload', {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
       Authorization: `Bearer ${params.token}`,
     },
-    body: JSON.stringify({
-      categorySlug: cleanCategory,
-      slug: cleanSlug,
-      webpBase64,
-      pdfBase64,
-    }),
+    body: form,
   });
 
-  const data = (await res.json()) as {
+  let data: {
     ok?: boolean;
     previewWebpUrl?: string;
     pdfUrl?: string;
@@ -217,10 +215,19 @@ export async function uploadAssetsViaWorkerR2(params: {
     webpKey?: string;
     pdfKey?: string;
     error?: string;
-  };
+  } = {};
+
+  const rawText = await res.text();
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    data = {
+      error: rawText.trim().slice(0, 180) || `Upload failed (HTTP ${res.status}).`,
+    };
+  }
 
   if (!res.ok || !data.previewWebpUrl || !data.pdfUrl) {
-    throw new Error(data.error || 'Cloudflare R2 upload failed.');
+    throw new Error(data.error || `Cloudflare R2 upload failed (HTTP ${res.status}).`);
   }
 
   params.onStageChange?.('done');
@@ -229,10 +236,6 @@ export async function uploadAssetsViaWorkerR2(params: {
     pdfUrl: data.pdfUrl,
     pdfLetterUrl: data.pdfLetterUrl || data.pdfUrl,
     webpKey: data.webpKey || `webp/${cleanCategory}/${cleanSlug}.webp`,
-    pdfKey: data.pdfKey || `pdf/${categorySlugSafe(cleanCategory)}/${cleanSlug}.pdf`,
+    pdfKey: data.pdfKey || `pdf/${cleanCategory}/${cleanSlug}.pdf`,
   };
-}
-
-function categorySlugSafe(cat: string): string {
-  return slugify(cat) || 'general';
 }

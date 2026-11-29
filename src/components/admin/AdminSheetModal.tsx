@@ -362,8 +362,10 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
     setTimeout(() => setR2AppliedFlash(false), 1800);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isBusy) return;
+
     const cleanTitle = title.trim();
     const cleanSlug = slugify(slug || cleanTitle);
     if (!cleanTitle) {
@@ -408,10 +410,75 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       newSubcatMeta = { categoryId: finalCatId, name: subName };
     }
 
+    let resolvedWebp = previewWebpUrl.trim();
+    let resolvedPdf = pdfUrl.trim();
+    let resolvedLetterPdf = pdfLetterUrl.trim();
+    let uploadedFreshAssets = false;
+
+    // Auto-upload selected image to Cloudflare R2 if the user clicked Save directly
+    if (selectedFile && uploadStage !== 'done') {
+      if (!r2Ready) {
+        setError(
+          'Cloudflare R2 is not connected yet. Configure R2 settings or attach the COLORING_BUCKET binding before saving an uploaded image.'
+        );
+        return;
+      }
+
+      setUploadError(null);
+      setError(null);
+
+      try {
+        let assetsToUpload = convertedAssets;
+        if (!assetsToUpload) {
+          setUploadStage('converting');
+          assetsToUpload = await convertImageToWebpAndPdf(selectedFile, {
+            maxWebpWidth: 700,
+            title: cleanTitle,
+          });
+          revokeLocalPreview();
+          previewUrlRef.current = assetsToUpload.previewObjectUrl;
+          setConvertedAssets(assetsToUpload);
+        }
+
+        const uploaded =
+          useWorkerR2 && adminToken
+            ? await uploadAssetsViaWorkerR2({
+                token: adminToken,
+                categorySlug: finalCatId,
+                slug: cleanSlug,
+                assets: assetsToUpload,
+                onStageChange: (stage) => setUploadStage(stage),
+              })
+            : await uploadAssetsToR2({
+                settings: r2Settings,
+                categorySlug: finalCatId,
+                slug: cleanSlug,
+                assets: assetsToUpload,
+                onStageChange: (stage) => setUploadStage(stage),
+              });
+
+        resolvedWebp = uploaded.previewWebpUrl;
+        resolvedPdf = uploaded.pdfUrl;
+        resolvedLetterPdf = uploaded.pdfLetterUrl;
+        setPreviewWebpUrl(resolvedWebp);
+        setPdfUrl(resolvedPdf);
+        setPdfLetterUrl(resolvedLetterPdf);
+        setUploadStage('done');
+        uploadedFreshAssets = true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Cloudflare R2 upload failed.';
+        setUploadStage('error');
+        setUploadError(msg);
+        setError(`Image upload failed — sheet was not saved: ${msg}`);
+        return;
+      }
+    }
+
     const fallbackLinks = generateR2Links(r2Base, cleanSlug, r2Structure);
-    const finalWebp = previewWebpUrl.trim() || fallbackLinks.previewWebpUrl;
-    const finalPdf = pdfUrl.trim() || fallbackLinks.pdfUrl;
-    const finalLetterPdf = pdfLetterUrl.trim() || finalPdf;
+    const finalWebp = resolvedWebp || fallbackLinks.previewWebpUrl;
+    const finalPdf = resolvedPdf || fallbackLinks.pdfUrl;
+    const finalLetterPdf = resolvedLetterPdf || finalPdf;
 
     const isSafeUrl = (u: string) =>
       u.startsWith('https://') || u.startsWith('http://') || u.startsWith('/');
@@ -425,6 +492,8 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       .filter(Boolean);
 
     const today = new Date().toISOString().split('T')[0];
+    const webpChanged = uploadedFreshAssets || finalWebp !== editingSheet?.previewWebpUrl;
+    const pdfChanged = uploadedFreshAssets || finalPdf !== editingSheet?.pdfUrl;
 
     const savedSheet: AdminCatalogSheet = {
       id: editingSheet?.id || cleanSlug,
@@ -440,12 +509,15 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
       previewWebpUrl: finalWebp,
       pdfUrl: finalPdf,
       pdfLetterUrl: finalLetterPdf,
-      lineArtUrl: editingSheet?.lineArtUrl || finalWebp,
-      sourcePdfUrl:
-        editingSheet?.sourcePdfUrl ||
-        (finalPdf.endsWith('.pdf') && !finalPdf.startsWith('/cdn/pdfs/')
+      lineArtUrl: webpChanged ? finalWebp : editingSheet?.lineArtUrl || finalWebp,
+      sourcePdfUrl: pdfChanged
+        ? finalPdf.endsWith('.pdf') && !finalPdf.startsWith('/cdn/pdfs/')
           ? finalPdf
-          : undefined),
+          : undefined
+        : editingSheet?.sourcePdfUrl ||
+          (finalPdf.endsWith('.pdf') && !finalPdf.startsWith('/cdn/pdfs/')
+            ? finalPdf
+            : undefined),
       seoDescription:
         seoDescription.trim() ||
         `Free printable ${cleanTitle} coloring page in A4 and US Letter PDF.`,
@@ -1116,9 +1188,18 @@ export const AdminSheetModal: React.FC<AdminSheetModalProps> = ({
             <button
               type="submit"
               disabled={isBusy}
-              className="h-10 px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] disabled:opacity-50 text-white text-sm font-extrabold transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] disabled:opacity-50 text-white text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              {editingSheet ? 'Save Changes' : 'Add to Catalog'}
+              {isBusy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{stageInfo.label}</span>
+                </>
+              ) : selectedFile && uploadStage !== 'done' ? (
+                <span>{editingSheet ? 'Upload & Save Changes' : 'Upload & Add to Catalog'}</span>
+              ) : (
+                <span>{editingSheet ? 'Save Changes' : 'Add to Catalog'}</span>
+              )}
             </button>
           </div>
         </form>

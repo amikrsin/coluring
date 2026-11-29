@@ -88,8 +88,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .then((next) => {
         if (!active) return;
         setCloudStatus(next);
-        if (next.d1Bound || next.r2Bound || next.pinConfigured) {
-          // Enforce server-verified in-memory Bearer token whenever Worker auth/bindings are active
+        if (next.serverAuthEnabled) {
+          // Enforce server-verified in-memory Bearer token whenever server auth is active
           setUnlocked(false);
         }
       })
