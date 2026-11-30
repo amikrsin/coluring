@@ -286,7 +286,7 @@ const EN: TranslationDictionary = {
     teachers: 'For Teachers',
   },
   footer: {
-    tagline: 'Crisp printable PDFs in A4 & US Letter plus an instant browser coloring studio powered by Cloudflare Pages & R2.',
+    tagline: 'Crisp printable PDFs in A4 & US Letter plus an instant browser coloring studio.',
     languages: 'Languages',
     categories: 'Collections',
     aboutLegal: 'About & Legal',
@@ -296,7 +296,7 @@ const EN: TranslationDictionary = {
     termsOfUse: 'Terms of Use',
     dmca: 'DMCA & Copyright',
     cookieSettings: 'Cookie Settings',
-    resources: 'Platform & Edge',
+    resources: 'Resources',
     deployGuide: 'Cloudflare R2 Deploy Guide',
     sitemap: 'Multilingual Sitemap',
     copyright: 'Clorzilla. Free for personal, family, and classroom printing.',
