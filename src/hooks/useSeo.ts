@@ -7,6 +7,20 @@ import {
   resolveSocialImageUrl,
 } from '../utils/seo-meta';
 
+const GA_MEASUREMENT_ID = 'G-KFVH6YM0BY';
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[];
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
+let lastTrackedPath: string | null =
+  typeof window !== 'undefined'
+    ? `${window.location.pathname}${window.location.search}`
+    : null;
+
 export interface SeoConfig {
   title: string;
   description: string;
@@ -165,6 +179,25 @@ export function useSeo({
       scriptEl.textContent = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
     } else if (scriptEl) {
       scriptEl.remove();
+    }
+
+    // Google Analytics 4 SPA page_view tracking (skip initial landing load & /admin)
+    if (lastTrackedPath !== path) {
+      const isInitialRootRedirect =
+        lastTrackedPath === '/' && /^\/[a-z]{2}\/$/.test(path);
+      lastTrackedPath = path;
+
+      if (
+        !isInitialRootRedirect &&
+        !path.startsWith('/admin') &&
+        typeof window.gtag === 'function'
+      ) {
+        window.gtag('config', GA_MEASUREMENT_ID, {
+          page_path: path,
+          page_title: title,
+          page_location: fullUrl,
+        });
+      }
     }
   }, [title, description, locale, path, ogType, image, imageAlt, robots, alternates, jsonLd]);
 }
