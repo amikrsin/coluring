@@ -1383,8 +1383,9 @@ export async function handleEdgeRequest(
           'cache-control',
           path.startsWith('/admin')
             ? 'no-store'
-            : 'public, max-age=60, stale-while-revalidate=300'
+            : 'no-cache, must-revalidate'
         );
+        headers.set('pragma', 'no-cache');
 
         return new Response(request.method === 'HEAD' ? null : enrichedHtml, {
           status: assetResponse.status,

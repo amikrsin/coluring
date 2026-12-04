@@ -3,6 +3,37 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-registerSW({immediate: true});
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let hasReloadedForUpdate = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || hasReloadedForUpdate) return;
+    hasReloadedForUpdate = true;
+    window.location.reload();
+  });
+}
+
+registerSW({
+  immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+
+    // Check immediately for a newer build on page open
+    void registration.update().catch(() => {});
+
+    // Re-check whenever the visitor returns to the tab
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void registration.update().catch(() => {});
+      }
+    });
+
+    // Periodic check while a tab stays open
+    window.setInterval(() => {
+      void registration.update().catch(() => {});
+    }, 30 * 60 * 1000);
+  },
+});
 
 createRoot(document.getElementById('root')!).render(<App />);
