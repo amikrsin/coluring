@@ -53,6 +53,8 @@ export interface ColoringSheet {
   lineArtUrl: string;
   /** Optional direct PDF URL rendered client-side via PDF.js with automatic line detection */
   sourcePdfUrl?: string;
+  /** Opens studio with a crisp, pure white blank drawing canvas matching active paper format */
+  isBlankCanvas?: boolean;
   /** Optional user-uploaded local file (PDF or image) for instant zero-code Color Online */
   uploadedFile?: {
     kind: 'pdf' | 'image';

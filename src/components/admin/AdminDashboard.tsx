@@ -22,6 +22,7 @@ import {
   HardDrive,
   Loader2,
   Cloud,
+  BookOpen,
 } from 'lucide-react';
 import {
   AdminCatalogSheet,
@@ -49,21 +50,35 @@ import { AdminBulkImportModal } from './AdminBulkImportModal';
 import { AdminStructureTab } from './AdminStructureTab';
 import { AdminR2SettingsPanel } from './AdminR2SettingsPanel';
 import { AdminBatchUploadModal } from './AdminBatchUploadModal';
+import { AdminGuidesTab } from './AdminGuidesTab';
+import { GuidesDocument } from '../../data/guides-store';
 
 interface AdminDashboardProps {
+  initialTab?: 'pages' | 'structure' | 'guides';
   catalogDoc: StaticCatalogDocument;
+  guidesDoc: GuidesDocument;
   storefrontSheets: ColoringSheet[];
   onUpdateCatalog: (next: StaticCatalogDocument) => void;
   onResetToLive: () => void;
+  onUpdateGuidesDoc: (next: GuidesDocument) => void;
+  onResetGuidesDoc: () => void;
+  onOpenLiveGuide: (slug: string) => void;
+  onSwitchAdminRoute?: (tab: 'pages' | 'structure' | 'guides') => void;
   onExitToStorefront: () => void;
   onPreviewSheet: (sheet: ColoringSheet) => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  initialTab = 'pages',
   catalogDoc,
+  guidesDoc,
   storefrontSheets,
   onUpdateCatalog,
   onResetToLive,
+  onUpdateGuidesDoc,
+  onResetGuidesDoc,
+  onOpenLiveGuide,
+  onSwitchAdminRoute,
   onExitToStorefront,
   onPreviewSheet,
 }) => {
@@ -76,7 +91,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [unlocked, setUnlocked] = useState<boolean>(false);
   const [d1SyncState, setD1SyncState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [d1SyncError, setD1SyncError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'pages' | 'structure'>('pages');
+  const [activeTab, setActiveTab] = useState<'pages' | 'structure' | 'guides'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     let active = true;
@@ -503,7 +522,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <aside className="lg:w-60 bg-white dark:bg-[#111C2D] border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-slate-800 p-3 lg:p-4 flex lg:flex-col gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveTab('pages')}
+            onClick={() => {
+              setActiveTab('pages');
+              onSwitchAdminRoute?.('pages');
+            }}
             className={`flex-1 lg:flex-none h-10 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'pages'
                 ? 'bg-[#0F1E36] text-white'
@@ -521,7 +543,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             type="button"
-            onClick={() => setActiveTab('structure')}
+            onClick={() => {
+              setActiveTab('guides');
+              onSwitchAdminRoute?.('guides');
+            }}
+            className={`flex-1 lg:flex-none h-10 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'guides'
+                ? 'bg-[#0F1E36] text-white'
+                : 'text-[#475569] dark:text-slate-300 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4" />
+              <span>Blog &amp; Guides</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {guidesDoc.guides.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('structure');
+              onSwitchAdminRoute?.('structure');
+            }}
             className={`flex-1 lg:flex-none h-10 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'structure'
                 ? 'bg-[#0F1E36] text-white'
@@ -665,7 +711,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ) : null}
 
           {/* Collapsible Cloudflare R2 Storage Settings Panel */}
-          {(!cloudStatus.r2Bound || r2PanelExpanded) && (
+          {activeTab !== 'guides' && (!cloudStatus.r2Bound || r2PanelExpanded) && (
             <div ref={r2PanelRef}>
               <AdminR2SettingsPanel
                 settings={r2Settings}
@@ -676,7 +722,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
-          {activeTab === 'pages' ? (
+          {activeTab === 'guides' ? (
+            <AdminGuidesTab
+              guidesDoc={guidesDoc}
+              storefrontSheets={storefrontSheets}
+              onUpdateGuidesDoc={onUpdateGuidesDoc}
+              onResetGuidesDoc={onResetGuidesDoc}
+              onOpenLiveGuide={onOpenLiveGuide}
+              onPreviewSheet={onPreviewSheet}
+              onShowToast={showToast}
+            />
+          ) : activeTab === 'pages' ? (
             <section className="rounded-2xl bg-white dark:bg-[#111C2D] border border-[#E2E8F0] dark:border-slate-800 overflow-hidden">
               {/* Toolbar: Search, Filters & Primary Actions */}
               <div className="p-4 border-b border-[#E2E8F0] dark:border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3">

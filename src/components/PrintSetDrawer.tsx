@@ -80,66 +80,57 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
     document.body.appendChild(iframe);
 
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) return;
+    if (!doc) {
+      iframe.remove();
+      return;
+    }
 
-    const escapeHtml = (str: string) =>
-      str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    doc.title = `Clorzilla Print Set (${sheets.length})`;
+    const style = doc.createElement('style');
+    style.textContent = `@page { size: ${
+      paperSize === 'a4' ? 'A4' : 'letter'
+    }; margin: 10mm; } body { margin: 0; font-family: sans-serif; color: #1E293B; background: #fff; } .sheet-page { page-break-after: always; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 95vh; } .sheet-page:last-child { page-break-after: auto; } .sheet-header { font-weight: 700; font-size: 14px; width: 100%; } img { max-width: 100%; max-height: 84vh; object-fit: contain; } .sheet-footer { font-size: 10px; color: #64748B; width: 100%; }`;
+    doc.head.appendChild(style);
 
-    const pagesHtml = sheets
-      .map((s, idx) => {
-        const safeTitle = escapeHtml(getText(s.title, locale));
-        const safeImg = escapeHtml(resolvedImages[idx] || '');
-        return `
-        <div class="sheet-page">
-          <div class="sheet-header">${safeTitle}</div>
-          <img src="${safeImg}" alt="${safeTitle}" />
-          <div class="sheet-footer">clorzilla.com · ${paperSize === 'a4' ? 'A4' : 'US Letter'} Printable</div>
-        </div>
-      `;
-      })
-      .join('');
+    const imageLoadPromises: Promise<void>[] = [];
+    const formatLabel = paperSize === 'a4' ? 'A4' : 'US Letter';
 
-    doc.open();
-    doc.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>Clorzilla Print Set (${sheets.length})</title>
-          <style>
-            @page { size: ${paperSize === 'a4' ? 'A4' : 'letter'}; margin: 10mm; }
-            body { margin: 0; font-family: sans-serif; color: #1E293B; }
-            .sheet-page {
-              page-break-after: always;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: space-between;
-              height: 95vh;
-            }
-            .sheet-page:last-child { page-break-after: auto; }
-            .sheet-header { font-weight: 700; font-size: 14px; width: 100%; }
-            img { max-width: 100%; max-height: 84vh; object-fit: contain; }
-            .sheet-footer { font-size: 10px; color: #64748B; width: 100%; }
-          </style>
-        </head>
-        <body>
-          ${pagesHtml}
-          <script>
-            window.onload = function() {
-              window.print();
-              setTimeout(function() {
-                if (window.frameElement) window.frameElement.remove();
-              }, 600);
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    doc.close();
+    sheets.forEach((s, idx) => {
+      const sheetTitle = getText(s.title, locale);
+      const pageDiv = doc.createElement('div');
+      pageDiv.className = 'sheet-page';
+
+      const headerDiv = doc.createElement('div');
+      headerDiv.className = 'sheet-header';
+      headerDiv.textContent = sheetTitle;
+
+      const img = doc.createElement('img');
+      img.alt = sheetTitle;
+      const src = resolvedImages[idx] || '';
+      const loadPromise = new Promise<void>((resolve) => {
+        img.addEventListener('load', () => resolve(), { once: true });
+        img.addEventListener('error', () => resolve(), { once: true });
+      });
+      img.src = src;
+      imageLoadPromises.push(loadPromise);
+
+      const footerDiv = doc.createElement('div');
+      footerDiv.className = 'sheet-footer';
+      footerDiv.textContent = `clorzilla.com · ${formatLabel} Printable`;
+
+      pageDiv.appendChild(headerDiv);
+      pageDiv.appendChild(img);
+      pageDiv.appendChild(footerDiv);
+      doc.body.appendChild(pageDiv);
+    });
+
+    await Promise.all(imageLoadPromises);
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      window.setTimeout(() => iframe.remove(), 600);
+    }
   };
 
   return (

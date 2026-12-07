@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { SUPPORTED_LOCALES } from '../src/i18n/translations';
 import rawCatalog from '../src/data/catalog.json';
+import rawGuides from '../src/data/guides.json';
 
 interface CatalogSheetEntry {
   slug: string;
@@ -11,6 +12,16 @@ interface CatalogSheetEntry {
 
 interface CatalogDoc {
   sheets: CatalogSheetEntry[];
+}
+
+interface GuideEntry {
+  slug: string;
+  status: string;
+  updatedAt?: string;
+}
+
+interface GuidesDocFile {
+  guides: GuideEntry[];
 }
 
 const ORIGIN = (process.env.SITE_ORIGIN || 'https://clorzilla.com').replace(/\/$/, '');
@@ -44,11 +55,16 @@ ${alternates}
   </url>`;
 }
 
-function buildSingleUrlEntry(absPath: string, priority: string, changefreq: string): string {
+function buildSingleUrlEntry(
+  absPath: string,
+  priority: string,
+  changefreq: string,
+  lastmod = TODAY
+): string {
   const cleanPath = absPath.startsWith('/') ? absPath : `/${absPath}`;
   return `  <url>
     <loc>${ORIGIN}${cleanPath}</loc>
-    <lastmod>${TODAY}</lastmod>
+    <lastmod>${lastmod}</lastmod>
     <changefreq>${changefreq}</changefreq>
     <priority>${priority}</priority>
   </url>`;
@@ -56,6 +72,7 @@ function buildSingleUrlEntry(absPath: string, priority: string, changefreq: stri
 
 function generateSitemap() {
   const catalog = rawCatalog as CatalogDoc;
+  const guidesFile = rawGuides as GuidesDocFile;
   const entries: string[] = [];
 
   // Core localized storefront routes
@@ -88,6 +105,16 @@ function generateSitemap() {
   for (const sheet of catalog.sheets) {
     if (sheet.slug) {
       entries.push(buildSingleUrlEntry(`/page/${sheet.slug}`, '0.85', 'monthly'));
+    }
+  }
+
+  // Editorial Blog / Guides hub + published articles (/guides & /guides/:slug)
+  entries.push(buildSingleUrlEntry('/guides', '0.85', 'weekly'));
+  for (const guide of guidesFile.guides || []) {
+    if (guide.slug && guide.status === 'Published') {
+      entries.push(
+        buildSingleUrlEntry(`/guides/${guide.slug}`, '0.8', 'monthly', guide.updatedAt || TODAY)
+      );
     }
   }
 

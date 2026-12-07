@@ -589,6 +589,22 @@ export const Header: React.FC<HeaderProps> = ({
                 {t.nav.forTeachers}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onNavigate('/guides');
+              }}
+              className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                activeRoute === 'guides' || activeRoute === 'guide'
+                  ? 'bg-[#2A9D8F] text-white'
+                  : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Guides
+            </button>
           </div>
 
           <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 whitespace-nowrap">
@@ -759,6 +775,7 @@ export const Header: React.FC<HeaderProps> = ({
               {[
                 { label: t.nav.top, path: `/${locale}/top`, show: true },
                 { label: t.nav.trending, path: `/${locale}/trending`, show: true },
+                { label: 'Guides', path: '/guides', show: true },
                 { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
                 { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
                 { label: t.nav.calendars, path: `/${locale}/category/calendars`, show: hasCalendars },

@@ -130,6 +130,13 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
               <button
                 type="button"
+                onClick={() => onNavigate('/guides')}
+                className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Coloring Guides
+              </button>
+              <button
+                type="button"
                 onClick={onOpenCookieSettings}
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >

@@ -1,4 +1,6 @@
 import { getCategorySeoContent } from '../data/category-seo';
+import guidesDocument from '../data/guides.json';
+import type { BlogGuide } from '../data/guides-store';
 import { SEED_PACKS } from '../data/seed-data';
 import {
   SUPPORTED_LOCALES,
@@ -95,6 +97,14 @@ function slugifySimple(input: string): string {
 function normalizeOrigin(origin?: string): string {
   const clean = (origin || DEFAULT_SITE_ORIGIN).trim().replace(/\/+$/, '');
   return clean || DEFAULT_SITE_ORIGIN;
+}
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function guessRasterMime(urlPath: string): string | undefined {
@@ -226,9 +236,111 @@ export function resolveEdgePageSeo(
     };
   }
 
+  // Blog & Guides Listing (/guides) and Single Guide Pages (/guides/:slug)
+  if (rest[0] === 'guides') {
+    const publishedGuides = ((guidesDocument.guides || []) as BlogGuide[]).filter(
+      (g) => g.status === 'Published'
+    );
+    if (rest[1]) {
+      const guideSlug = safeDecodeURIComponent(rest[1]);
+      const guide = publishedGuides.find((g) => g.slug === guideSlug);
+      if (guide) {
+        const path = `/guides/${guide.slug}`;
+        const metaTitle = (guide.seo?.metaTitle || `${guide.title} | Clorzilla`).trim();
+        const metaDesc = (guide.seo?.metaDescription || guide.excerpt).trim().slice(0, 160);
+        const image = resolveSocialImageUrl(guide.featuredImage, base);
+        const graph: Array<Record<string, unknown>> = [
+          {
+            '@type': 'Article',
+            headline: guide.title,
+            description: metaDesc,
+            articleSection: guide.category,
+            author: {
+              '@type': 'Organization',
+              name: guide.author || 'Clorzilla Editorial Team',
+              url: base,
+            },
+            publisher: {
+              '@type': 'Organization',
+              name: SITE_NAME,
+              url: base,
+            },
+            datePublished: guide.publishedAt,
+            dateModified: guide.updatedAt || guide.publishedAt,
+            image: image.url,
+            mainEntityOfPage: `${base}${path}`,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              { '@type': 'ListItem', position: 2, name: 'Guides', item: `${base}/guides` },
+              { '@type': 'ListItem', position: 3, name: guide.title, item: `${base}${path}` },
+            ],
+          },
+        ];
+        if (guide.faqs && guide.faqs.length > 0) {
+          graph.push({
+            '@type': 'FAQPage',
+            mainEntity: guide.faqs.map((faq) => ({
+              '@type': 'Question',
+              name: faq.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: faq.answer,
+              },
+            })),
+          });
+        }
+        return {
+          title: metaTitle,
+          description: metaDesc,
+          locale: 'en',
+          ogLocale: 'en_US',
+          ogType: 'article',
+          path,
+          canonicalUrl: `${base}${path}`,
+          robots: 'index, follow, max-image-preview:large',
+          image,
+          imageAlt: guide.featuredImageAlt || guide.title,
+          alternates: [],
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@graph': graph,
+          },
+        };
+      }
+    }
+
+    const path = '/guides';
+    const description =
+      'Practical printing guides, coloring tips, classroom activity ideas, and screen-free parenting advice from the Clorzilla Editorial Team.';
+    return {
+      title: 'Coloring & Printing Guides – Tips for Parents, Kids & Classrooms | Clorzilla',
+      description,
+      locale: 'en',
+      ogLocale: 'en_US',
+      ogType: 'website',
+      path,
+      canonicalUrl: `${base}${path}`,
+      robots: 'index, follow, max-image-preview:large',
+      image: resolveSocialImageUrl(undefined, base),
+      imageAlt: 'Clorzilla Coloring and Printing Guides',
+      alternates: [],
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Clorzilla Coloring & Printing Guides',
+        description,
+        url: `${base}${path}`,
+        numberOfItems: publishedGuides.length,
+      },
+    };
+  }
+
   // Individual Coloring Sheet Page (/page/:slug)
   if (rest[0] === 'page' && rest[1]) {
-    const slug = decodeURIComponent(rest[1]);
+    const slug = safeDecodeURIComponent(rest[1]);
     const sheet = catalogDoc.sheets.find((s) => s.slug === slug || s.id === slug);
     if (sheet) {
       const catObj = catalogDoc.categories.find((c) => c.id === sheet.category);
@@ -310,7 +422,7 @@ export function resolveEdgePageSeo(
 
   // Curated Collection Pack Page (/:locale/coloring-pages/:slug)
   if (rest[0] === 'coloring-pages' && rest[1]) {
-    const packSlug = decodeURIComponent(rest[1]);
+    const packSlug = safeDecodeURIComponent(rest[1]);
     const seedPack = SEED_PACKS.find((p) => p.slug === packSlug);
     const matchingSheets = catalogDoc.sheets.filter(
       (s) => s.packSlug === packSlug || (seedPack && seedPack.sheetIds.includes(s.slug))
@@ -355,8 +467,8 @@ export function resolveEdgePageSeo(
 
   // Category & Sub-Category Pages (/:locale/category/:cat[/:sub])
   if (rest[0] === 'category' && rest[1]) {
-    const categoryId = decodeURIComponent(rest[1]);
-    const subSlug = rest[2] ? decodeURIComponent(rest[2]) : undefined;
+    const categoryId = safeDecodeURIComponent(rest[1]);
+    const subSlug = rest[2] ? safeDecodeURIComponent(rest[2]) : undefined;
     const catObj = catalogDoc.categories.find((c) => c.id === categoryId);
     const categoryLabel =
       (t.categories as Record<string, string>)[categoryId] || catObj?.label || categoryId;
@@ -519,7 +631,8 @@ function escapeHtmlText(value: string): string {
  * without executing client-side JavaScript.
  */
 export function injectSeoIntoHtml(html: string, meta: ResolvedSeoMeta): string {
-  let out = html.replace(/<html\s+lang="[^"]*"/i, `<html lang="${escapeHtmlAttr(meta.locale)}"`);
+  const safeLangAttr = `<html lang="${escapeHtmlAttr(meta.locale)}"`;
+  let out = html.replace(/<html\s+lang="[^"]*"/i, () => safeLangAttr);
 
   // Strip static defaults we are replacing cleanly
   out = out
@@ -566,10 +679,15 @@ export function injectSeoIntoHtml(html: string, meta: ResolvedSeoMeta): string {
   );
 
   if (meta.jsonLd) {
-    const safeJson = JSON.stringify(meta.jsonLd).replace(/</g, '\\u003c');
+    const safeJson = JSON.stringify(meta.jsonLd)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
     tags.push(`<script id="colorworld-dynamic-jsonld" type="application/ld+json">${safeJson}</script>`);
   }
 
   const block = `\n    ${tags.join('\n    ')}\n  `;
-  return out.replace(/<\/head>/i, `${block}</head>`);
+  return out.replace(/<\/head>/i, () => `${block}</head>`);
 }

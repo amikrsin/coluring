@@ -127,3 +127,49 @@ export async function downloadBrandedPdf(url: string, fileName: string): Promise
   a.click();
   document.body.removeChild(a);
 }
+
+/**
+ * Exports a composited studio canvas (coloring + editable worksheet vector layer)
+ * to a crisp A4 or US Letter PDF with subtle clorzilla.com footer branding.
+ */
+export async function downloadCanvasAsBrandedPdf(
+  sourceCanvas: HTMLCanvasElement,
+  paperSize: 'a4' | 'letter',
+  fileName: string
+): Promise<void> {
+  const brandedDataUrl = createBrandedCanvasImageDataUrl(sourceCanvas, 'image/jpeg', 0.94);
+  const res = await fetch(brandedDataUrl);
+  const jpgBytes = new Uint8Array(await res.arrayBuffer());
+
+  const pdfDoc = await PDFDocument.create();
+  const pageWidth = paperSize === 'a4' ? 595.28 : 612;
+  const pageHeight = paperSize === 'a4' ? 841.89 : 792;
+  const page = pdfDoc.addPage([pageWidth, pageHeight]);
+
+  const image = await pdfDoc.embedJpg(jpgBytes);
+  const margin = 24;
+  const maxW = pageWidth - margin * 2;
+  const maxH = pageHeight - margin * 2;
+  const scale = Math.min(maxW / image.width, maxH / image.height);
+  const drawW = image.width * scale;
+  const drawH = image.height * scale;
+
+  page.drawImage(image, {
+    x: (pageWidth - drawW) / 2,
+    y: (pageHeight - drawH) / 2,
+    width: drawW,
+    height: drawH,
+  });
+
+  const pdfBytes = await pdfDoc.save();
+  const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+}
+

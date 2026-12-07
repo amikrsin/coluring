@@ -58,6 +58,16 @@ import { FaqSection } from './components/FaqSection';
 import { Footer } from './components/Footer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LegalPageSlug, LegalPageView } from './components/LegalPages';
+import { ColoringGuidesSection } from './components/ColoringGuidesSection';
+import { GuidesListingView } from './components/GuidesListingView';
+import { GuideArticleView } from './components/GuideArticleView';
+import {
+  GuidesDocument,
+  loadGuidesDocument,
+  resetGuidesDocument,
+  saveGuidesDocument,
+} from './data/guides-store';
+import { resolveGuideFeaturedImage } from './utils/guide-covers';
 import {
   CookieConsentBanner,
   loadCookieConsent,
@@ -124,9 +134,22 @@ const LEGAL_SEO_META: Record<LegalPageSlug, { title: string; description: string
 
 interface ParsedRoute {
   locale: Locale;
-  view: 'home' | 'pack' | 'sheet' | 'category' | 'top' | 'trending' | 'search' | 'admin' | 'legal';
+  view:
+    | 'home'
+    | 'pack'
+    | 'sheet'
+    | 'category'
+    | 'top'
+    | 'trending'
+    | 'search'
+    | 'admin'
+    | 'legal'
+    | 'guides'
+    | 'guide';
   slug?: string;
   category?: CategoryId;
+  guideCategory?: string;
+  adminTab?: 'pages' | 'structure' | 'guides';
   subSlug?: string;
   sub?: string;
   query?: string;
@@ -146,15 +169,28 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   const params = new URLSearchParams(search);
   const query = params.get('q') || '';
   const sub = params.get('sub') || '';
+  const catParam = params.get('category') || '';
 
   if (rest.length === 0) {
     return { locale, view: 'home' };
   }
   if (rest[0] === 'admin') {
-    return { locale, view: 'admin' };
+    const adminTab =
+      rest[1] === 'guides'
+        ? 'guides'
+        : rest[1] === 'structure'
+        ? 'structure'
+        : 'pages';
+    return { locale, view: 'admin', adminTab };
   }
   if (LEGAL_SLUGS.has(rest[0] as LegalPageSlug)) {
     return { locale, view: 'legal', legalPage: rest[0] as LegalPageSlug };
+  }
+  if (rest[0] === 'guides') {
+    if (rest[1]) {
+      return { locale, view: 'guide', slug: decodeURIComponent(rest[1]) };
+    }
+    return { locale, view: 'guides', guideCategory: catParam || undefined };
   }
   if (rest[0] === 'page' && rest[1]) {
     return { locale, view: 'sheet', slug: decodeURIComponent(rest[1]) };
@@ -215,6 +251,7 @@ export default function App() {
   const [catalogDoc, setCatalogDoc] = useState<StaticCatalogDocument>(() =>
     loadCatalogDocument()
   );
+  const [guidesDoc, setGuidesDoc] = useState<GuidesDocument>(() => loadGuidesDocument());
   const [heroSearch, setHeroSearch] = useState('');
   const [activeSheetModal, setActiveSheetModal] = useState<ColoringSheet | null>(null);
   const [printTrayOpen, setPrintTrayOpen] = useState(false);
@@ -233,9 +270,36 @@ export default function App() {
     setCatalogDoc(fresh);
   }, []);
 
+  const handleUpdateGuidesDoc = useCallback((next: GuidesDocument) => {
+    setGuidesDoc(next);
+    saveGuidesDocument(next);
+  }, []);
+
+  const handleResetGuidesDoc = useCallback(() => {
+    const fresh = resetGuidesDocument();
+    setGuidesDoc(fresh);
+  }, []);
+
   const handleUploadCustomFile = useCallback(async (file: File) => {
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    const cleanName = file.name.replace(/\.[^.]+$/, '');
+    const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+    const ALLOWED_MIME_TYPES = new Set([
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/svg+xml',
+    ]);
+    const lowerName = file.name.toLowerCase();
+    const hasAllowedExt = /\.(pdf|png|jpe?g|webp|svg)$/i.test(lowerName);
+    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+      return;
+    }
+    if ((file.type && !ALLOWED_MIME_TYPES.has(file.type)) || (!file.type && !hasAllowedExt)) {
+      return;
+    }
+
+    const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
 
     if (isPdf) {
       const arrayBuffer = await file.arrayBuffer();
@@ -416,9 +480,38 @@ export default function App() {
     });
   }, []);
 
+  const createBlankDrawingSheet = useCallback((): ColoringSheet => {
+    const stamp = Date.now();
+    return {
+      id: `blank-canvas-${stamp}`,
+      packSlug: 'blank-canvas',
+      title: { en: 'Blank Drawing Canvas' },
+      description: {
+        en: 'Clean white drawing canvas ready for freehand art, shapes, tracing, and export.',
+      },
+      category: 'worksheets',
+      difficulty: 'easy',
+      ageRange: 'All Ages',
+      tags: ['blank', 'drawing', 'canvas'],
+      views: 0,
+      upvotes: 0,
+      downvotes: 0,
+      weeklyGrowthPct: 0,
+      createdAt: new Date(stamp).toISOString(),
+      thumbnailUrl: '',
+      lineArtUrl: '',
+      isBlankCanvas: true,
+      pdfUrls: { a4: '', letter: '' },
+    };
+  }, []);
+
   const openColorOnline = useCallback((sheet: ColoringSheet) => {
     setActiveSheetModal(sheet);
   }, []);
+
+  const openBlankCanvas = useCallback(() => {
+    setActiveSheetModal(createBlankDrawingSheet());
+  }, [createBlankDrawingSheet]);
 
   const openSheetPage = useCallback(
     (sheet: ColoringSheet) => {
@@ -586,6 +679,25 @@ export default function App() {
     activeSubcategorySheetCount,
     activeSubcategoryName,
   ]);
+
+  const activeGuide = useMemo(() => {
+    if (route.view !== 'guide' || !route.slug) return null;
+    return guidesDoc.guides.find((g) => g.slug === route.slug) || null;
+  }, [route.view, route.slug, guidesDoc.guides]);
+
+  // Ensure Homepage Section 2 ("New") and Section 3 ("Most Popular") never display duplicate cards
+  const homeNewSheets = useMemo(() => catalog.newSheets.slice(0, 8), [catalog.newSheets]);
+  const homePopularSheets = useMemo(() => {
+    const shownNewIds = new Set(homeNewSheets.map((s) => s.id));
+    const distinctTop = catalog.topSheets.filter((s) => !shownNewIds.has(s.id));
+    if (distinctTop.length >= 4) {
+      return distinctTop.slice(0, 4);
+    }
+    const remainingFromCatalog = catalog.sheets.filter(
+      (s) => !shownNewIds.has(s.id) && !distinctTop.some((tItem) => tItem.id === s.id)
+    );
+    return [...distinctTop, ...remainingFromCatalog].slice(0, 4);
+  }, [catalog.topSheets, catalog.sheets, homeNewSheets]);
 
   // Dynamic SEO, Open Graph & Twitter Card metadata per page & locale
   const seoMeta = useMemo(() => {
@@ -852,6 +964,118 @@ export default function App() {
       };
     }
 
+    if (route.view === 'guides') {
+      return {
+        title: 'Coloring Guides, Printing Tips & Kids Activity Ideas | Clorzilla',
+        description:
+          'Read original guides on A4 vs US Letter printing, coloring benefits for kids, crayon and marker blending techniques, and seasonal printable crafts.',
+        path: '/guides',
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla Coloring & Printable Guides',
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'CollectionPage',
+              name: 'Clorzilla Coloring & Printing Guides',
+              description:
+                'Original guides for parents, teachers, and young artists on printing, coloring techniques, and classroom worksheets.',
+              url: `${origin}/guides`,
+              numberOfItems: guidesDoc.guides.filter((g) => g.status === 'Published').length,
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+                { '@type': 'ListItem', position: 2, name: 'Guides', item: `${origin}/guides` },
+              ],
+            },
+          ],
+        },
+      };
+    }
+
+    if (route.view === 'guide' && activeGuide) {
+      const guidePath = `/guides/${activeGuide.slug}`;
+      const ogImage = activeGuide.featuredImage.startsWith('http')
+        ? activeGuide.featuredImage
+        : undefined;
+      const graphNodes: Record<string, unknown>[] = [
+        {
+          '@type': 'Article',
+          headline: activeGuide.title,
+          description: activeGuide.seo.metaDescription || activeGuide.excerpt,
+          author: { '@type': 'Organization', name: activeGuide.author },
+          publisher: {
+            '@type': 'Organization',
+            name: 'Clorzilla',
+            url: origin,
+          },
+          datePublished: activeGuide.publishedAt,
+          dateModified: activeGuide.updatedAt,
+          articleSection: activeGuide.category,
+          inLanguage: locale,
+          mainEntityOfPage: `${origin}${guidePath}`,
+          image: ogImage || `${origin}/og-cover.jpg`,
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+            { '@type': 'ListItem', position: 2, name: 'Guides', item: `${origin}/guides` },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: activeGuide.category,
+              item: `${origin}/guides?category=${encodeURIComponent(activeGuide.category)}`,
+            },
+            { '@type': 'ListItem', position: 4, name: activeGuide.title, item: `${origin}${guidePath}` },
+          ],
+        },
+      ];
+
+      if (activeGuide.faqs && activeGuide.faqs.length > 0) {
+        graphNodes.push({
+          '@type': 'FAQPage',
+          mainEntity: activeGuide.faqs.map((f) => ({
+            '@type': 'Question',
+            name: f.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: f.answer,
+            },
+          })),
+        });
+      }
+
+      return {
+        title: activeGuide.seo.metaTitle || `${activeGuide.title} | Clorzilla`,
+        description: activeGuide.seo.metaDescription || activeGuide.excerpt,
+        path: guidePath,
+        ogType: 'article' as const,
+        robots:
+          activeGuide.status === 'Published'
+            ? 'index, follow, max-image-preview:large'
+            : 'noindex, nofollow',
+        image:
+          ogImage ||
+          resolveGuideFeaturedImage(
+            activeGuide.featuredImage,
+            activeGuide.title,
+            activeGuide.category,
+            activeGuide.excerpt
+          ),
+        imageAlt: activeGuide.featuredImageAlt || activeGuide.title,
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': graphNodes,
+        },
+      };
+    }
+
     return {
       title: 'Clorzilla – Free Printable Coloring Pages & Color Online',
       description: t.hero.subtitle,
@@ -875,6 +1099,8 @@ export default function App() {
     };
   }, [
     route,
+    guidesDoc.guides,
+    activeGuide,
     activeSheet,
     activeSheetCategoryLabel,
     activeSheetSubcategory,
@@ -936,10 +1162,21 @@ export default function App() {
           }
         >
           <AdminDashboard
+            initialTab={route.adminTab || 'pages'}
             catalogDoc={catalogDoc}
+            guidesDoc={guidesDoc}
             storefrontSheets={catalog.sheets}
             onUpdateCatalog={handleUpdateCatalogDoc}
             onResetToLive={handleResetCatalogDoc}
+            onUpdateGuidesDoc={handleUpdateGuidesDoc}
+            onResetGuidesDoc={handleResetGuidesDoc}
+            onOpenLiveGuide={(slug) => navigate(`/guides/${slug}`)}
+            onSwitchAdminRoute={(tab) => {
+              const target = tab === 'guides' ? '/admin/guides' : '/admin';
+              if (window.location.pathname !== target) {
+                window.history.replaceState(null, '', target);
+              }
+            }}
             onExitToStorefront={() => navigate(`/${locale}/`)}
             onPreviewSheet={openColorOnline}
           />
@@ -947,11 +1184,14 @@ export default function App() {
         {activeSheetModal && (
           <ColorOnlineModal
             sheet={activeSheetModal}
+            availableSheets={catalog.sheets}
             locale={locale}
             t={t}
             paperSize={paperSize}
             onClose={() => setActiveSheetModal(null)}
             onUploadFile={handleUploadCustomFile}
+            onNewBlankPage={openBlankCanvas}
+            onSelectSheet={openColorOnline}
           />
         )}
       </>
@@ -987,6 +1227,55 @@ export default function App() {
           onNavigate={navigate}
           onOpenCookieSettings={() => setCookieBannerVisible(true)}
         />
+      )}
+
+      {/* VIEW 0.2: GUIDES LISTING HUB (/guides) */}
+      {route.view === 'guides' && (
+        <GuidesListingView
+          guides={guidesDoc.guides}
+          initialCategory={route.guideCategory}
+          onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
+          onBackHome={() => navigate(`/${locale}/`)}
+        />
+      )}
+
+      {/* VIEW 0.25: EDITORIAL COLORING & PRINTING GUIDE ARTICLE (/guides/:slug) */}
+      {route.view === 'guide' && activeGuide && (
+        <GuideArticleView
+          guide={activeGuide}
+          allGuides={guidesDoc.guides}
+          sheets={catalog.sheets}
+          locale={locale}
+          paperSize={paperSize}
+          onNavigate={navigate}
+          onOpenGuidesList={(cat) =>
+            navigate(cat ? `/guides?category=${encodeURIComponent(cat)}` : '/guides')
+          }
+          onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
+          onOpenSheet={openSheetPage}
+          onColorOnline={openColorOnline}
+        />
+      )}
+
+      {route.view === 'guide' && !activeGuide && (
+        <main className="flex-1 max-w-[720px] w-full mx-auto px-4 sm:px-6 py-16 text-center">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-8 sm:p-10 paper-card-shadow">
+            <h1 className="text-2xl font-extrabold text-[#0F1E36] dark:text-white">
+              Guide Not Found
+            </h1>
+            <p className="mt-2 text-sm text-[#64748B] dark:text-slate-400">
+              We couldn&apos;t find a guide at that URL. Browse all Clorzilla coloring and home
+              printing guides below.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/guides')}
+              className="mt-5 h-10 px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-sm font-extrabold cursor-pointer"
+            >
+              Browse All Guides
+            </button>
+          </div>
+        </main>
       )}
 
       {/* VIEW 0.5: INDIVIDUAL COLORING SHEET PAGE (/page/:slug) */}
@@ -1287,21 +1576,14 @@ export default function App() {
                   }}
                   className="hidden"
                 />
-                {catalog.sheets.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const featuredSheet =
-                        catalog.sheets.find((s) => s.id === 'thanksgiving-turkey') ||
-                        catalog.sheets[0];
-                      if (featuredSheet) openColorOnline(featuredSheet);
-                    }}
-                    className="h-10 px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
-                  >
-                    <Paintbrush className="w-4 h-4" />
-                    <span>{t.card.colorOnline}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={openBlankCanvas}
+                  className="h-10 px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+                >
+                  <Paintbrush className="w-4 h-4" />
+                  <span>{t.card.colorOnline}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => heroUploadRef.current?.click()}
@@ -1384,7 +1666,7 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {catalog.newSheets.slice(0, 8).map((sheet) => (
+              {homeNewSheets.map((sheet) => (
                 <SheetCard
                   key={sheet.id}
                   sheet={sheet}
@@ -1402,7 +1684,7 @@ export default function App() {
 
           <AdSlot slotId="home-after-new" format="inline" />
 
-          {/* Section 3: Most Popular Coloring Pages */}
+          {/* Section 3: Most Popular Coloring Pages (Distinct from Section 2) */}
           <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
@@ -1428,7 +1710,7 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {catalog.topSheets.slice(0, 4).map((sheet, idx) => (
+              {homePopularSheets.map((sheet, idx) => (
                 <SheetCard
                   key={sheet.id}
                   sheet={sheet}
@@ -1484,6 +1766,13 @@ export default function App() {
             </section>
           )}
 
+          {/* Section 5: Original Coloring & Printable Guides (Editorial Content) */}
+          <ColoringGuidesSection
+            guides={guidesDoc.guides}
+            onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
+            onViewAllGuides={() => navigate('/guides')}
+          />
+
           {/* FAQ Accordion */}
           <FaqSection t={t} locale={locale} />
         </div>
@@ -1502,11 +1791,14 @@ export default function App() {
       {activeSheetModal && (
         <ColorOnlineModal
           sheet={activeSheetModal}
+          availableSheets={catalog.sheets}
           locale={locale}
           t={t}
           paperSize={paperSize}
           onClose={() => setActiveSheetModal(null)}
           onUploadFile={handleUploadCustomFile}
+          onNewBlankPage={openBlankCanvas}
+          onSelectSheet={openColorOnline}
         />
       )}
 
