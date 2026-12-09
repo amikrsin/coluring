@@ -980,27 +980,30 @@ export const LINE_ART_LIBRARY: Record<string, LineArtDefinition> = {
 };
 
 export function getLineArtSvg(sheetId: string): string {
-  const direct = LINE_ART_LIBRARY[sheetId];
+  const safeId = typeof sheetId === 'string' ? sheetId : '';
+  const direct = LINE_ART_LIBRARY[safeId];
   if (direct) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${direct.viewBox}" width="800" height="1000" style="background:#FFFFFF">${direct.svgInner}</svg>`;
   }
-  const lower = sheetId.toLowerCase();
-  let art = LINE_ART_LIBRARY['dino-trex'];
+  const lower = safeId.toLowerCase();
+  let art: LineArtDefinition | undefined = LINE_ART_LIBRARY['dino-trex'];
   if (lower.includes('cursive') || lower.includes('angular')) {
     art = LINE_ART_LIBRARY['cursive-angular-strokes'];
   } else if (lower.includes('advanced') || lower.includes('handwriting')) {
     art = LINE_ART_LIBRARY['advanced-handwriting-strokes'];
   } else if (lower.includes('trac') || lower.includes('worksheet') || lower.includes('stroke')) {
     const worksheetKeys = [
-      'worksheet-tracing-mapping',
+      'worksheet-matching-trace',
       'cursive-angular-strokes',
       'advanced-handwriting-strokes',
+      'worksheet-alphabet',
     ];
     let hash = 0;
     for (let i = 0; i < lower.length; i++) hash = (hash * 31 + lower.charCodeAt(i)) >>> 0;
     art = LINE_ART_LIBRARY[worksheetKeys[hash % worksheetKeys.length]];
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${art.viewBox}" width="800" height="1000" style="background:#FFFFFF">${art.svgInner}</svg>`;
+  const safeArt = art || LINE_ART_LIBRARY['dino-trex'];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${safeArt.viewBox}" width="800" height="1000" style="background:#FFFFFF">${safeArt.svgInner}</svg>`;
 }
 
 export function getLineArtDataUri(sheetId: string): string {

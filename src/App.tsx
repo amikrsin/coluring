@@ -416,14 +416,14 @@ export default function App() {
 
   // Guarantee immediate top-of-page scroll whenever route view/slug/category changes
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    window.scrollTo(0, 0);
   }, [route.view, route.slug, route.category, route.subSlug, route.legalPage]);
 
   // Listen for browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
       setRoute(parseUrlPath(window.location.pathname, window.location.search));
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo(0, 0);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -465,7 +465,7 @@ export default function App() {
     window.history.pushState(null, '', path);
     const url = new URL(path, window.location.origin);
     setRoute(parseUrlPath(url.pathname, url.search));
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    window.scrollTo(0, 0);
   }, []);
 
   const handleChangeLocale = useCallback(
