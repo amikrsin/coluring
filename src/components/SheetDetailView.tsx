@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
+  ChevronDown,
+  ArrowRight,
+  BookOpen,
   Download,
   Printer,
   Paintbrush,
@@ -67,6 +70,8 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const previewImgRef = useRef<HTMLImageElement | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedSwatchHex, setCopiedSwatchHex] = useState<string | null>(null);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   const dedicatedPreviewUrl =
     sheet.thumbnailUrl &&
@@ -193,7 +198,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     window.print();
   };
 
-  const getShareUrl = () => `${window.location.origin}/page/${sheet.id}`;
+  const getShareUrl = () => `${window.location.origin}/${locale}/page/${sheet.id}`;
 
   const handleCopyShareLink = async () => {
     const shareUrl = getShareUrl();
@@ -287,7 +292,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               {(!previewSrc || !imgLoaded) && (
                 <div
                   aria-hidden="true"
-                  className="no-print absolute inset-2 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+                  className="no-print absolute inset-2 rounded-lg skeleton-shimmer"
                 />
               )}
               {previewSrc ? (
@@ -295,6 +300,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                   ref={previewImgRef}
                   src={previewSrc}
                   alt={`${title} – Free Printable Coloring Page`}
+                  fetchPriority="high"
                   referrerPolicy="no-referrer"
                   onLoad={() => setImgLoaded(true)}
                   onError={(e) => {
@@ -304,7 +310,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                     }
                     setImgLoaded(true);
                   }}
-                  className={`print-sheet-image relative w-full h-full object-contain transition-opacity duration-200 ${
+                  className={`print-sheet-image relative w-full h-full object-contain contrast-[1.12] transition-opacity duration-200 ${
                     imgLoaded ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
@@ -392,10 +398,10 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               </p>
             </div>
 
-            {/* Paper Size Selector */}
-            <div className="flex items-center justify-between gap-3 py-3 border-y border-[#E2E8F0] dark:border-slate-800">
+            {/* Mobile/Tablet Paper Size Selector (desktop uses global Header toggle) */}
+            <div className="flex lg:hidden items-center justify-between gap-3 py-3 border-y border-[#E2E8F0] dark:border-slate-800">
               <span className="text-xs font-bold text-[#475569] dark:text-slate-300">
-                Print Paper Size
+                {t.pack.paperFormat}
               </span>
               <div className="flex items-center rounded-lg bg-[#FAF8F5] dark:bg-slate-800 p-1 border border-[#E2E8F0] dark:border-slate-700">
                 <button
@@ -407,7 +413,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                       : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
                   }`}
                 >
-                  US Letter
+                  {t.pack.usLetter}
                 </button>
                 <button
                   type="button"
@@ -540,19 +546,128 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
       {/* AdSense Banner Slot cleanly placed below the preview */}
       <AdSlot slotId="sheet-detail-below-preview" format="leaderboard" />
 
-      {/* Editorial Context, Learning Goals, Color Palette & Printing Guide (150-300 words) */}
+      {/* Editorial Context, Step-by-Step Coloring Ideas, Color Palette, Supplies & FAQ */}
       <article className="no-print mt-10 pt-8 border-t border-[#E2E8F0] dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-        <div className="lg:col-span-8 max-w-3xl">
-          <div className="text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
-            Coloring Guide &amp; Printable Notes
+        <div className="lg:col-span-8 max-w-3xl space-y-8">
+          <div>
+            <div className="text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+              Coloring Guide &amp; Printable Notes
+            </div>
+            <h2 className="mt-1.5 text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight text-balance">
+              About {title}
+            </h2>
+            <div className="mt-4 space-y-4 text-sm sm:text-[15px] text-[#334155] dark:text-slate-300 leading-relaxed">
+              {editorial.paragraphs.map((para, idx) => (
+                <p key={idx}>{para}</p>
+              ))}
+            </div>
           </div>
-          <h2 className="mt-1.5 text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
-            About {title}
-          </h2>
-          <div className="mt-4 space-y-4 text-sm sm:text-[15px] text-[#334155] dark:text-slate-300 leading-relaxed">
-            {editorial.paragraphs.map((para, idx) => (
-              <p key={idx}>{para}</p>
-            ))}
+
+          {/* Step-by-Step Coloring Ideas */}
+          <div className="pt-6 border-t border-[#E2E8F0] dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+              Step-by-Step Coloring Ideas for {title}
+            </h3>
+            <ol className="mt-4 space-y-4">
+              {editorial.coloringSteps.map((step, idx) => (
+                <li key={step.title} className="flex items-start gap-3.5">
+                  <span className="text-sm font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8] tabular-nums shrink-0 pt-0.5">
+                    0{idx + 1}.
+                  </span>
+                  <div>
+                    <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                      {step.title}
+                    </div>
+                    <p className="mt-1 text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+                      {step.detail}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {/* Visual Suggested Color Palette Swatches */}
+          <div className="pt-6 border-t border-[#E2E8F0] dark:border-slate-800">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-lg font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+                Suggested Color Palette
+              </h3>
+              <span className="text-xs text-[#64748B] dark:text-slate-400">
+                Tap any swatch to copy its color code for Color Online
+              </span>
+            </div>
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {editorial.swatches.map((swatch) => {
+                const isCopied = copiedSwatchHex === swatch.hex;
+                return (
+                  <button
+                    key={swatch.hex}
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(swatch.hex).catch(() => {});
+                      setCopiedSwatchHex(swatch.hex);
+                      setTimeout(() => setCopiedSwatchHex(null), 1600);
+                    }}
+                    className="group text-left rounded-xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-[#2A9D8F] p-2.5 transition-colors cursor-pointer"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="block w-full h-9 rounded-lg border border-black/10"
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                    <div className="mt-2 text-xs font-extrabold text-[#0F1E36] dark:text-white truncate">
+                      {isCopied ? 'Copied!' : swatch.name}
+                    </div>
+                    <div className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">
+                      {swatch.hex}
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#475569] dark:text-slate-300 leading-snug line-clamp-2">
+                      {swatch.usage}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Quick Sheet FAQ Accordion */}
+          <div className="pt-6 border-t border-[#E2E8F0] dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+              Printing &amp; Coloring FAQ
+            </h3>
+            <div className="mt-3.5 space-y-2.5">
+              {editorial.faqs.map((faq, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div
+                    key={faq.q}
+                    className="rounded-xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      aria-expanded={isOpen}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <span className="text-xs sm:text-sm font-bold text-[#0F1E36] dark:text-white leading-snug">
+                        {faq.q}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180 text-[#E63946]' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-4 pb-3.5 text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+                        {faq.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -566,6 +681,15 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             </h3>
             <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
               {editorial.ageSummary}
+            </p>
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
+            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
+              Recommended Supplies &amp; Paper
+            </h3>
+            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
+              {editorial.suppliesNote}
             </p>
           </div>
 
@@ -585,6 +709,30 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
               {editorial.printTip}
             </p>
+          </div>
+
+          {/* Contextual Guide Link */}
+          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Helpful Clorzilla Guide</span>
+            </div>
+            <a
+              href={`/${locale}/guides/${editorial.guideLink.slug}`}
+              onClick={(e) => handleAnchorNav(e, `/${locale}/guides/${editorial.guideLink.slug}`)}
+              className="mt-2 block group rounded-xl bg-[#FAF8F5] dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-[#2A9D8F] p-3.5 transition-colors"
+            >
+              <div className="text-xs sm:text-sm font-extrabold text-[#0F1E36] dark:text-white group-hover:text-[#E63946] transition-colors leading-snug">
+                {editorial.guideLink.title}
+              </div>
+              <p className="mt-1 text-xs text-[#475569] dark:text-slate-400 leading-relaxed">
+                {editorial.guideLink.summary}
+              </p>
+              <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+                Read guide
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </a>
           </div>
         </aside>
       </article>

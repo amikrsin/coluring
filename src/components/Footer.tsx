@@ -130,10 +130,10 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
               <button
                 type="button"
-                onClick={() => onNavigate('/guides')}
+                onClick={() => onNavigate(`/${locale}/guides`)}
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Coloring Guides
+                {t.nav.guides}
               </button>
               <button
                 type="button"

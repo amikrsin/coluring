@@ -11,6 +11,7 @@ interface SheetCardProps {
   t: TranslationDictionary;
   paperSize: PaperSize;
   rank?: number;
+  priority?: boolean;
   inPrintSet: boolean;
   onOpenSheet: (sheet: ColoringSheet) => void;
   onTogglePrintSet: (sheet: ColoringSheet) => void;
@@ -22,13 +23,14 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   locale,
   t,
   rank,
+  priority = false,
   inPrintSet,
   onOpenSheet,
   onTogglePrintSet,
   onColorOnline,
 }) => {
   const title = getText(sheet.title, locale);
-  const pageHref = `/page/${sheet.id}`;
+  const pageHref = `/${locale}/page/${sheet.id}`;
   const fallbackArtUri = getLineArtDataUri(sheet.id);
   const [pdfThumb, setPdfThumb] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -101,7 +103,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
         </span>
       )}
 
-      {/* Top-Right Circular Print Set Quick-Add Toggle (never navigates away) */}
+      {/* Top-Right Circular Print Set Quick-Add Toggle (>= 44x44px touch target, never navigates away) */}
       <button
         type="button"
         onClick={(e) => {
@@ -111,20 +113,24 @@ export const SheetCard: React.FC<SheetCardProps> = ({
         title={inPrintSet ? t.card.inPrintSet : t.card.addToPrintSet}
         aria-label={inPrintSet ? t.card.inPrintSet : t.card.addToPrintSet}
         aria-pressed={inPrintSet}
-        className={`absolute top-3 right-3 z-10 w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm cursor-pointer ${
-          inPrintSet
-            ? 'bg-[#2A9D8F] text-white hover:bg-[#21867A]'
-            : 'bg-[#E63946] text-white hover:bg-[#D62839]'
-        }`}
+        className="absolute top-1.5 right-1.5 z-10 w-11 h-11 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
       >
-        {inPrintSet ? (
-          <Check className="w-4 h-4" strokeWidth={2.75} />
-        ) : (
-          <Plus className="w-4 h-4" strokeWidth={2.75} />
-        )}
+        <span
+          className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors shadow-sm ${
+            inPrintSet
+              ? 'bg-[#2A9D8F] text-white hover:bg-[#21867A]'
+              : 'bg-[#E63946] text-white hover:bg-[#D62839]'
+          }`}
+        >
+          {inPrintSet ? (
+            <Check className="w-4 h-4" strokeWidth={2.75} />
+          ) : (
+            <Plus className="w-4 h-4" strokeWidth={2.75} />
+          )}
+        </span>
       </button>
 
-      {/* Printable Dashed Cut-Out Artwork Frame -> Navigates to /page/:slug */}
+      {/* Printable Dashed Cut-Out Artwork Frame -> Navigates to /:locale/page/:slug */}
       <a
         href={pageHref}
         onClick={handleSheetLinkClick}
@@ -134,7 +140,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
         {(!previewSrc || !imgLoaded) && (
           <div
             aria-hidden="true"
-            className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+            className="absolute inset-1.5 rounded-lg skeleton-shimmer"
           />
         )}
         {previewSrc ? (
@@ -142,7 +148,9 @@ export const SheetCard: React.FC<SheetCardProps> = ({
             ref={imgRef}
             src={previewSrc}
             alt={title}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding="async"
             referrerPolicy="no-referrer"
             onLoad={() => setImgLoaded(true)}
             onError={(e) => {
@@ -150,7 +158,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
               if (!sheet.sourcePdfUrl && img.src !== fallbackArtUri) img.src = fallbackArtUri;
               setImgLoaded(true);
             }}
-            className={`relative w-full h-full object-contain transition-all duration-200 group-hover:scale-[1.03] ${
+            className={`relative w-full h-full object-contain contrast-[1.15] transition-all duration-200 group-hover:scale-[1.03] ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />

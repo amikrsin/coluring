@@ -17,6 +17,7 @@ import {
   Filter,
   Upload,
   Paintbrush,
+  BookOpen,
 } from 'lucide-react';
 import {
   CategoryId,
@@ -35,6 +36,7 @@ import {
 import {
   buildStorefrontCatalog,
   loadCatalogDocument,
+  normalizeThemeLabel,
   resetCatalogDocument,
   saveCatalogDocument,
   slugify,
@@ -51,6 +53,9 @@ import { AdSlot } from './components/AdSlot';
 import { PackDetailView } from './components/PackDetailView';
 import { SheetDetailView } from './components/SheetDetailView';
 import { CategoryPageView } from './components/CategoryPageView';
+import { TopPagesView } from './components/TopPagesView';
+import { TrendingPagesView } from './components/TrendingPagesView';
+import { PaginationBar } from './components/PaginationBar';
 import { ColorOnlineModal } from './components/ColorOnlineModal';
 import { PrintSetDrawer } from './components/PrintSetDrawer';
 import { FloatingPrintSetBar } from './components/FloatingPrintSetBar';
@@ -84,6 +89,17 @@ const AdminDashboard = lazy(() =>
 const STORAGE_PAPER = 'colorworld_paper_size';
 const STORAGE_THEME = 'colorworld_theme';
 const STORAGE_PRINT_SET = 'colorworld_print_set';
+const STORAGE_LOCALE = 'colorworld_locale';
+
+function getStoredLocale(): Locale {
+  try {
+    const saved = localStorage.getItem(STORAGE_LOCALE);
+    if (saved && isValidLocale(saved)) return saved;
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'en';
+}
 
 const POPULAR_TAGS: { label: Partial<Record<Locale, string>> & { en: string }; query: string }[] = [
   { label: { en: 'Dinosaurs', es: 'Dinosaurios', fr: 'Dinosaures', de: 'Dinosaurier', pt: 'Dinossauros', it: 'Dinosauri', nl: 'Dinosaurussen', pl: 'Dinozaury' }, query: 'dinosaurs' },
@@ -158,7 +174,7 @@ interface ParsedRoute {
 
 function parseUrlPath(pathname: string, search: string): ParsedRoute {
   const parts = pathname.split('/').filter(Boolean);
-  let locale: Locale = 'en';
+  let locale: Locale = getStoredLocale();
   let rest = parts;
 
   if (parts.length > 0 && isValidLocale(parts[0])) {
@@ -253,11 +269,16 @@ export default function App() {
   );
   const [guidesDoc, setGuidesDoc] = useState<GuidesDocument>(() => loadGuidesDocument());
   const [heroSearch, setHeroSearch] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
   const [activeSheetModal, setActiveSheetModal] = useState<ColoringSheet | null>(null);
   const [printTrayOpen, setPrintTrayOpen] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState<boolean>(
     () => loadCookieConsent() === null
   );
+
+  useEffect(() => {
+    setSearchPage(1);
+  }, [route.query, route.view]);
   const heroUploadRef = useRef<HTMLInputElement | null>(null);
 
   const handleUpdateCatalogDoc = useCallback((next: StaticCatalogDocument) => {
@@ -381,18 +402,28 @@ export default function App() {
     localStorage.setItem(STORAGE_PRINT_SET, JSON.stringify(printSetIds));
   }, [printSetIds]);
 
-  // Normalize bare `/` URL to `/en/` on first load
+  // Persist active locale & normalize bare `/` URL to `/${locale}/` on first load
   useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LOCALE, locale);
+    } catch {
+      // Ignore storage write errors
+    }
     if (window.location.pathname === '/' || window.location.pathname === '') {
       window.history.replaceState(null, '', `/${locale}/`);
     }
   }, [locale]);
 
+  // Guarantee immediate top-of-page scroll whenever route view/slug/category changes
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [route.view, route.slug, route.category, route.subSlug, route.legalPage]);
+
   // Listen for browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
       setRoute(parseUrlPath(window.location.pathname, window.location.search));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -434,11 +465,16 @@ export default function App() {
     window.history.pushState(null, '', path);
     const url = new URL(path, window.location.origin);
     setRoute(parseUrlPath(url.pathname, url.search));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   const handleChangeLocale = useCallback(
     (nextLocale: Locale) => {
+      try {
+        localStorage.setItem(STORAGE_LOCALE, nextLocale);
+      } catch {
+        // Ignore storage write errors
+      }
       const currentPath = window.location.pathname;
       const parts = currentPath.split('/').filter(Boolean);
       const rest = parts.length > 0 && isValidLocale(parts[0]) ? parts.slice(1) : parts;
@@ -515,9 +551,9 @@ export default function App() {
 
   const openSheetPage = useCallback(
     (sheet: ColoringSheet) => {
-      navigate(`/page/${sheet.id}`);
+      navigate(`/${locale}/page/${sheet.id}`);
     },
-    [navigate]
+    [navigate, locale]
   );
 
   const activePack = useMemo(() => {
@@ -536,13 +572,38 @@ export default function App() {
     for (const s of catalog.sheets) {
       counts.set(s.category, (counts.get(s.category) || 0) + 1);
     }
-    return catalogDoc.categories
-      .map((c) => ({
-        id: c.id,
-        label: (t.categories as Record<string, string>)[c.id] || c.label,
-        count: counts.get(c.id) || 0,
-      }))
-      .filter((c) => c.count > 0);
+    const seen = new Set<string>();
+    const list: { id: string; label: string; count: number }[] = [];
+    for (const c of catalogDoc.categories) {
+      const count = counts.get(c.id) || 0;
+      if (count > 0) {
+        seen.add(c.id);
+        list.push({
+          id: c.id,
+          label: normalizeThemeLabel(
+            (t.categories as Record<string, string>)[c.id] || c.label
+          ),
+          count,
+        });
+      }
+    }
+    // Include any dynamically populated category from D1/sheets even if absent from static config
+    for (const [catId, count] of counts.entries()) {
+      if (!seen.has(catId) && count > 0) {
+        const fallbackLabel = catId
+          .split('-')
+          .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+          .join(' ');
+        list.push({
+          id: catId,
+          label: normalizeThemeLabel(
+            (t.categories as Record<string, string>)[catId] || fallbackLabel
+          ),
+          count,
+        });
+      }
+    }
+    return list;
   }, [catalogDoc.categories, catalog.sheets, t.categories]);
 
   const sheetSubcategoryById = useMemo(() => {
@@ -556,10 +617,10 @@ export default function App() {
   const activeSheetCategoryLabel = useMemo(() => {
     if (!activeSheet) return '';
     const adminCat = catalogDoc.categories.find((c) => c.id === activeSheet.category);
-    return (
+    return normalizeThemeLabel(
       (t.categories as Record<string, string>)[activeSheet.category] ||
-      adminCat?.label ||
-      activeSheet.category
+        adminCat?.label ||
+        activeSheet.category
     );
   }, [activeSheet, catalogDoc.categories, t.categories]);
 
@@ -650,10 +711,10 @@ export default function App() {
   const activeCategoryLabel = useMemo(() => {
     if (!route.category) return '';
     const adminCat = catalogDoc.categories.find((c) => c.id === route.category);
-    return (
+    return normalizeThemeLabel(
       (t.categories as Record<string, string>)[route.category] ||
-      adminCat?.label ||
-      route.category
+        adminCat?.label ||
+        route.category
     );
   }, [route.category, catalogDoc.categories, t.categories]);
 
@@ -685,19 +746,22 @@ export default function App() {
     return guidesDoc.guides.find((g) => g.slug === route.slug) || null;
   }, [route.view, route.slug, guidesDoc.guides]);
 
-  // Ensure Homepage Section 2 ("New") and Section 3 ("Most Popular") never display duplicate cards
-  const homeNewSheets = useMemo(() => catalog.newSheets.slice(0, 8), [catalog.newSheets]);
-  const homePopularSheets = useMemo(() => {
-    const shownNewIds = new Set(homeNewSheets.map((s) => s.id));
-    const distinctTop = catalog.topSheets.filter((s) => !shownNewIds.has(s.id));
-    if (distinctTop.length >= 4) {
-      return distinctTop.slice(0, 4);
-    }
-    const remainingFromCatalog = catalog.sheets.filter(
-      (s) => !shownNewIds.has(s.id) && !distinctTop.some((tItem) => tItem.id === s.id)
+  // Single source of truth: Homepage "Most Popular" (#1–#4) matches `/top` (#1–#4) exactly,
+  // while "New Coloring Pages" showcases fresh illustrated coloring sheets without duplicating Top #1–#4.
+  const homePopularSheets = useMemo(() => catalog.topSheets.slice(0, 4), [catalog.topSheets]);
+  const homeNewSheets = useMemo(() => {
+    const popularIds = new Set(homePopularSheets.map((s) => s.id));
+    const distinctNew = catalog.newSheets.filter((s) => !popularIds.has(s.id));
+    if (distinctNew.length >= 8) return distinctNew.slice(0, 8);
+    const remainder = catalog.newSheets.filter(
+      (s) => !distinctNew.some((d) => d.id === s.id)
     );
-    return [...distinctTop, ...remainingFromCatalog].slice(0, 4);
-  }, [catalog.topSheets, catalog.sheets, homeNewSheets]);
+    return [...distinctNew, ...remainder].slice(0, 8);
+  }, [catalog.newSheets, homePopularSheets]);
+  const homeWorksheetSheets = useMemo(
+    () => catalog.worksheetSheets.slice(0, 4),
+    [catalog.worksheetSheets]
+  );
 
   // Dynamic SEO, Open Graph & Twitter Card metadata per page & locale
   const seoMeta = useMemo(() => {
@@ -1170,7 +1234,7 @@ export default function App() {
             onResetToLive={handleResetCatalogDoc}
             onUpdateGuidesDoc={handleUpdateGuidesDoc}
             onResetGuidesDoc={handleResetGuidesDoc}
-            onOpenLiveGuide={(slug) => navigate(`/guides/${slug}`)}
+            onOpenLiveGuide={(slug) => navigate(`/${locale}/guides/${slug}`)}
             onSwitchAdminRoute={(tab) => {
               const target = tab === 'guides' ? '/admin/guides' : '/admin';
               if (window.location.pathname !== target) {
@@ -1198,8 +1262,14 @@ export default function App() {
     );
   }
 
+  const isHomeView = route.view === 'home' || (route.view === 'pack' && !activePack);
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100">
+    <div
+      className={`min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100 ${
+        printSetSheets.length > 0 ? 'pb-24 sm:pb-28' : ''
+      }`}
+    >
       <Header
         locale={locale}
         t={t}
@@ -1208,6 +1278,8 @@ export default function App() {
         packs={catalog.packs}
         sheets={catalog.sheets}
         adminCategories={catalogDoc.categories}
+        holidayTicker={catalogDoc.holidayTicker}
+        isHomePage={isHomeView}
         activeRoute={activeRouteKey}
         onNavigate={navigate}
         onChangeLocale={handleChangeLocale}
@@ -1229,17 +1301,17 @@ export default function App() {
         />
       )}
 
-      {/* VIEW 0.2: GUIDES LISTING HUB (/guides) */}
+      {/* VIEW 0.2: GUIDES LISTING HUB (/:locale/guides) */}
       {route.view === 'guides' && (
         <GuidesListingView
           guides={guidesDoc.guides}
           initialCategory={route.guideCategory}
-          onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
+          onOpenGuide={(slug) => navigate(`/${locale}/guides/${slug}`)}
           onBackHome={() => navigate(`/${locale}/`)}
         />
       )}
 
-      {/* VIEW 0.25: EDITORIAL COLORING & PRINTING GUIDE ARTICLE (/guides/:slug) */}
+      {/* VIEW 0.25: EDITORIAL COLORING & PRINTING GUIDE ARTICLE (/:locale/guides/:slug) */}
       {route.view === 'guide' && activeGuide && (
         <GuideArticleView
           guide={activeGuide}
@@ -1249,9 +1321,13 @@ export default function App() {
           paperSize={paperSize}
           onNavigate={navigate}
           onOpenGuidesList={(cat) =>
-            navigate(cat ? `/guides?category=${encodeURIComponent(cat)}` : '/guides')
+            navigate(
+              cat
+                ? `/${locale}/guides?category=${encodeURIComponent(cat)}`
+                : `/${locale}/guides`
+            )
           }
-          onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
+          onOpenGuide={(slug) => navigate(`/${locale}/guides/${slug}`)}
           onOpenSheet={openSheetPage}
           onColorOnline={openColorOnline}
         />
@@ -1269,7 +1345,7 @@ export default function App() {
             </p>
             <button
               type="button"
-              onClick={() => navigate('/guides')}
+              onClick={() => navigate(`/${locale}/guides`)}
               className="mt-5 h-10 px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-sm font-extrabold cursor-pointer"
             >
               Browse All Guides
@@ -1337,70 +1413,37 @@ export default function App() {
         />
       )}
 
-      {/* VIEW 2: MOST POPULAR PAGE */}
+      {/* VIEW 2: MOST POPULAR PAGE (Paginated 24/page + Editorial Guide & FAQ) */}
       {route.view === 'top' && (
-        <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="mb-8">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-[#FFB703]">
-              <Trophy className="w-4 h-4" />
-              <span>{t.nav.top}</span>
-            </div>
-            <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
-              {t.sections.top100}
-            </h1>
-            <p className="mt-2 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
-              {t.sections.top100Sub}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {catalog.topSheets.map((sheet, idx) => (
-              <SheetCard
-                key={sheet.id}
-                sheet={sheet}
-                locale={locale}
-                t={t}
-                paperSize={paperSize}
-                rank={idx + 1}
-                inPrintSet={printSetSet.has(sheet.id)}
-                onOpenSheet={openSheetPage}
-                onTogglePrintSet={togglePrintSet}
-                onColorOnline={openColorOnline}
-              />
-            ))}
-          </div>
-        </main>
+        <TopPagesView
+          topSheets={catalog.topSheets}
+          categoryLabels={Object.fromEntries([
+            ...catalogDoc.categories.map((c) => [c.id, normalizeThemeLabel(c.label)]),
+            ...Object.entries(t.categories as Record<string, string>).map(([k, v]) => [
+              k,
+              normalizeThemeLabel(v),
+            ]),
+          ])}
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          printSetIds={printSetSet}
+          onChangePaperSize={setPaperSize}
+          onNavigate={navigate}
+          onOpenSheet={openSheetPage}
+          onTogglePrintSet={togglePrintSet}
+          onColorOnline={openColorOnline}
+        />
       )}
 
-      {/* VIEW 3: TRENDING PAGE */}
+      {/* VIEW 3: TRENDING PAGE (Paginated + Editorial Guide & FAQ) */}
       {route.view === 'trending' && (
-        <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="mb-8">
-            <div className="flex items-center gap-2 text-xs font-extrabold text-[#38B000]">
-              <TrendingUp className="w-4 h-4" />
-              <span>{t.nav.trending}</span>
-            </div>
-            <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
-              {t.sections.trendingThisWeek}
-            </h1>
-            <p className="mt-2 text-sm sm:text-base text-[#64748B] dark:text-slate-400">
-              {t.sections.trendingSub}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {catalog.trendingPacks.map((pack) => (
-              <PackCard
-                key={pack.slug}
-                pack={pack}
-                locale={locale}
-                t={t}
-                showGrowthBadge
-                onOpenPack={(slug) => navigate(`/${locale}/coloring-pages/${slug}`)}
-              />
-            ))}
-          </div>
-        </main>
+        <TrendingPagesView
+          trendingPacks={catalog.trendingPacks}
+          locale={locale}
+          t={t}
+          onNavigate={navigate}
+        />
       )}
 
       {/* VIEW 4A: CATEGORY & SUB-CATEGORY PAGES (/category/:slug & /category/:slug/:subSlug) */}
@@ -1487,21 +1530,35 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {filteredCategorySheets.map((sheet) => (
-                  <SheetCard
-                    key={sheet.id}
-                    sheet={sheet}
-                    locale={locale}
-                    t={t}
-                    paperSize={paperSize}
-                    inPrintSet={printSetSet.has(sheet.id)}
-                    onOpenSheet={openSheetPage}
-                    onTogglePrintSet={togglePrintSet}
-                    onColorOnline={openColorOnline}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  {filteredCategorySheets
+                    .slice((searchPage - 1) * 24, searchPage * 24)
+                    .map((sheet) => (
+                      <SheetCard
+                        key={sheet.id}
+                        sheet={sheet}
+                        locale={locale}
+                        t={t}
+                        paperSize={paperSize}
+                        inPrintSet={printSetSet.has(sheet.id)}
+                        onOpenSheet={openSheetPage}
+                        onTogglePrintSet={togglePrintSet}
+                        onColorOnline={openColorOnline}
+                      />
+                    ))}
+                </div>
+                <PaginationBar
+                  currentPage={searchPage}
+                  totalItems={filteredCategorySheets.length}
+                  pageSize={24}
+                  itemLabel="matching sheets"
+                  onPageChange={(nextPage) => {
+                    setSearchPage(nextPage);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
+              </>
             )}
           </section>
         </main>
@@ -1630,12 +1687,13 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {catalog.trendingPacks.slice(0, 4).map((pack) => (
+              {catalog.trendingPacks.slice(0, 4).map((pack, idx) => (
                 <PackCard
                   key={pack.slug}
                   pack={pack}
                   locale={locale}
                   t={t}
+                  priority={idx < 4}
                   showGrowthBadge
                   onOpenPack={(slug) => navigate(`/${locale}/coloring-pages/${slug}`)}
                 />
@@ -1645,7 +1703,7 @@ export default function App() {
 
           <AdSlot slotId="home-after-trending" format="leaderboard" />
 
-          {/* Section 2: New Coloring Pages (Direct PDF & Color Online) */}
+          {/* Section 2: New Coloring Pages (Illustrated Coloring Sheets Only) */}
           <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
@@ -1661,18 +1719,19 @@ export default function App() {
                 </p>
               </div>
               <span className="hidden sm:inline text-xs font-bold text-[#64748B] dark:text-slate-400">
-                {t.sections.activeFormat}: {paperSize === 'a4' ? 'A4 (210×297mm)' : 'US Letter (8.5×11in)'}
+                {t.sections.activeFormat}: {paperSize === 'a4' ? 'A4 (210×297mm)' : `${t.pack.usLetter} (8.5×11in)`}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {homeNewSheets.map((sheet) => (
+              {homeNewSheets.map((sheet, idx) => (
                 <SheetCard
                   key={sheet.id}
                   sheet={sheet}
                   locale={locale}
                   t={t}
                   paperSize={paperSize}
+                  priority={idx < 4}
                   inPrintSet={printSetSet.has(sheet.id)}
                   onOpenSheet={openSheetPage}
                   onTogglePrintSet={togglePrintSet}
@@ -1684,7 +1743,7 @@ export default function App() {
 
           <AdSlot slotId="home-after-new" format="inline" />
 
-          {/* Section 3: Most Popular Coloring Pages (Distinct from Section 2) */}
+          {/* Section 3: Most Popular Coloring Pages (Exact #1–#4 Sync with /top) */}
           <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
@@ -1726,6 +1785,50 @@ export default function App() {
               ))}
             </div>
           </section>
+
+          {/* Section 3.5: Dedicated Printable Worksheets & Tracing Row (Separated from Coloring Feeds) */}
+          {homeWorksheetSheets.length > 0 && (
+            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+              <div className="flex items-end justify-between gap-4 mb-6">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+                    <BookOpen className="w-4 h-4" />
+                    <span>{t.sections.worksheetsBadge}</span>
+                  </div>
+                  <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+                    {t.sections.worksheetsTitle}
+                  </h2>
+                  <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+                    {t.sections.worksheetsSub}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/${locale}/category/worksheets`)}
+                  className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#E63946] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{t.sections.viewAll}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {homeWorksheetSheets.map((sheet) => (
+                  <SheetCard
+                    key={sheet.id}
+                    sheet={sheet}
+                    locale={locale}
+                    t={t}
+                    paperSize={paperSize}
+                    inPrintSet={printSetSet.has(sheet.id)}
+                    onOpenSheet={openSheetPage}
+                    onTogglePrintSet={togglePrintSet}
+                    onColorOnline={openColorOnline}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Section 4: Browse by Theme Directory (Populated Categories Only) */}
           {populatedCategories.length > 0 && (
@@ -1769,8 +1872,8 @@ export default function App() {
           {/* Section 5: Original Coloring & Printable Guides (Editorial Content) */}
           <ColoringGuidesSection
             guides={guidesDoc.guides}
-            onOpenGuide={(slug) => navigate(`/guides/${slug}`)}
-            onViewAllGuides={() => navigate('/guides')}
+            onOpenGuide={(slug) => navigate(`/${locale}/guides/${slug}`)}
+            onViewAllGuides={() => navigate(`/${locale}/guides`)}
           />
 
           {/* FAQ Accordion */}

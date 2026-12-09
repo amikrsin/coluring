@@ -125,8 +125,8 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
 
           {/* Right Paper Switcher + Pack Actions */}
           <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
-            {/* Paper Format Switcher */}
-            <div className="flex items-center gap-2">
+            {/* Mobile/Tablet Paper Format Switcher (desktop uses global Header toggle) */}
+            <div className="flex lg:hidden items-center gap-2">
               <span className="text-xs font-bold text-[#64748B] dark:text-slate-400">
                 {t.pack.paperFormat}:
               </span>
@@ -151,7 +151,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
                       : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
                   }`}
                 >
-                  US Letter
+                  {t.pack.usLetter}
                 </button>
               </div>
             </div>
@@ -230,13 +230,14 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
       {/* Responsive Coloring Sheets Grid */}
       <section className="mt-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {pack.sheets.map((sheet) => (
+          {pack.sheets.map((sheet, idx) => (
             <SheetCard
               key={sheet.id}
               sheet={sheet}
               locale={locale}
               t={t}
               paperSize={paperSize}
+              priority={idx < 4}
               inPrintSet={printSetIds.has(sheet.id)}
               onOpenSheet={onOpenSheet}
               onTogglePrintSet={onTogglePrintSet}

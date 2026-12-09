@@ -38,6 +38,7 @@ import {
   Lock,
   Unlock,
   Sparkles,
+  Info,
 } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -513,7 +514,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const [lockColoredAreas, setLockColoredAreas] = useState<boolean>(false);
   const [lockShapeFills, setLockShapeFills] = useState<boolean>(false);
   const [lockNotice, setLockNotice] = useState<{
-    kind: 'background' | 'color' | 'shape-global' | 'shape-item';
+    kind: 'background' | 'color' | 'shape-global' | 'shape-item' | 'info';
     message: string;
     objectId?: string;
   } | null>(null);
@@ -1015,7 +1016,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
   const showLockNotice = useCallback(
     (
-      kind: 'background' | 'color' | 'shape-global' | 'shape-item',
+      kind: 'background' | 'color' | 'shape-global' | 'shape-item' | 'info',
       message: string,
       objectId?: string
     ) => {
@@ -2019,6 +2020,14 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       }
       if (fillStatus === 'locked-color') {
         showLockNotice('color', 'Colored area is locked');
+        return;
+      }
+      if (fillStatus === 'blocked-outline') {
+        showLockNotice('info', 'Tap inside an open white area — zoom in for small details');
+        return;
+      }
+      if (fillStatus === 'same-color') {
+        showLockNotice('info', 'Already filled with this color');
         return;
       }
       if (fillStatus === 'filled') {
@@ -4716,7 +4725,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           </div>
         </div>
 
-        {/* Subtle Auto-Dismissing Lock Protection Toast with 1-Click Unlock */}
+        {/* Subtle Auto-Dismissing Lock Protection & Fill Feedback Toast */}
         {lockNotice && (
           <div
             role="status"
@@ -4725,26 +4734,32 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-xl backdrop-blur-md text-xs font-bold whitespace-nowrap max-w-[calc(100%-32px)]"
           >
-            <Lock className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
+            {lockNotice.kind === 'info' ? (
+              <Info className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+            ) : (
+              <Lock className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
+            )}
             <span className="truncate">{lockNotice.message}</span>
-            <button
-              type="button"
-              onClick={() => {
-                if (lockNotice.kind === 'background') {
-                  setLockBackground(false);
-                } else if (lockNotice.kind === 'color') {
-                  setLockColoredAreas(false);
-                } else if (lockNotice.kind === 'shape-global') {
-                  setLockShapeFills(false);
-                } else if (lockNotice.kind === 'shape-item' && lockNotice.objectId) {
-                  handleUnlockShapeById(lockNotice.objectId);
-                }
-                setLockNotice(null);
-              }}
-              className="h-6 px-2 rounded-md bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
-            >
-              Unlock
-            </button>
+            {lockNotice.kind !== 'info' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (lockNotice.kind === 'background') {
+                    setLockBackground(false);
+                  } else if (lockNotice.kind === 'color') {
+                    setLockColoredAreas(false);
+                  } else if (lockNotice.kind === 'shape-global') {
+                    setLockShapeFills(false);
+                  } else if (lockNotice.kind === 'shape-item' && lockNotice.objectId) {
+                    handleUnlockShapeById(lockNotice.objectId);
+                  }
+                  setLockNotice(null);
+                }}
+                className="h-6 px-2 rounded-md bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+              >
+                Unlock
+              </button>
+            )}
           </div>
         )}
 

@@ -68,7 +68,13 @@ export interface FloodFillLockOptions {
   lockColoredAreas?: boolean;
 }
 
-export type FloodFillStatus = 'filled' | 'noop' | 'locked-background' | 'locked-color';
+export type FloodFillStatus =
+  | 'filled'
+  | 'noop'
+  | 'locked-background'
+  | 'locked-color'
+  | 'blocked-outline'
+  | 'same-color';
 
 export function scanlineFloodFillWithLocks(
   imageData: ImageData,
@@ -84,20 +90,46 @@ export function scanlineFloodFillWithLocks(
   const height = imageData.height;
   const data = imageData.data;
 
-  const sx = Math.floor(startX);
-  const sy = Math.floor(startY);
+  let sx = Math.floor(startX);
+  let sy = Math.floor(startY);
   if (sx < 0 || sx >= width || sy < 0 || sy >= height) return 'noop';
 
-  const startPixelIndex = sy * width + sx;
+  const isOutlineBarrier = (pIdx: number): boolean =>
+    Boolean(
+      (inkMask && inkMask[pIdx] > 68) ||
+        (vectorBarrierMask && vectorBarrierMask[pIdx] > 68)
+    );
 
-  // Prevent accidentally bucket-filling solid black outline strokes or vector outlines
-  if (
-    (inkMask && inkMask[startPixelIndex] > 95) ||
-    (vectorBarrierMask && vectorBarrierMask[startPixelIndex] > 95)
-  ) {
-    return 'noop';
+  // If the tap landed on an anti-aliased outline edge near a tight/small region (e.g. eye or face),
+  // nudge up to 2px to find an adjacent fillable pixel before treating the tap as blocked.
+  if (isOutlineBarrier(sy * width + sx)) {
+    let found = false;
+    for (let r = 1; r <= 2 && !found; r++) {
+      for (let dy = -r; dy <= r && !found; dy++) {
+        for (let dx = -r; dx <= r && !found; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+          const nx = sx + dx;
+          const ny = sy + dy;
+          if (
+            nx >= 0 &&
+            nx < width &&
+            ny >= 0 &&
+            ny < height &&
+            !isOutlineBarrier(ny * width + nx)
+          ) {
+            sx = nx;
+            sy = ny;
+            found = true;
+          }
+        }
+      }
+    }
+    if (!found) {
+      return 'blocked-outline';
+    }
   }
 
+  const startPixelIndex = sy * width + sx;
   const startOffset = startPixelIndex * 4;
   const targetR = data[startOffset];
   const targetG = data[startOffset + 1];
@@ -121,10 +153,10 @@ export function scanlineFloodFillWithLocks(
     Math.abs(targetG - fillG) <= 2 &&
     Math.abs(targetB - fillB) <= 2
   ) {
-    return 'noop';
+    return 'same-color';
   }
 
-  const maxDiff = Math.max(8, Math.min(180, tolerance));
+  const maxDiff = Math.max(20, Math.min(180, tolerance));
   const visited = new Uint8Array(width * height);
   const filled = new Uint8Array(width * height);
 

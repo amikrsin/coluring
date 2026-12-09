@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import {
   ChevronRight,
   ChevronDown,
@@ -20,7 +20,7 @@ import {
   PaperSize,
 } from '../types';
 import { TranslationDictionary } from '../i18n/translations';
-import { CategorySeoContent } from '../data/category-seo';
+import { CategorySeoContent, getCategorySeoContent } from '../data/category-seo';
 import { slugify } from '../data/catalog-store';
 import {
   CategoryBundleProgress,
@@ -28,8 +28,11 @@ import {
 } from '../utils/category-pdf-bundler';
 import { SheetCard } from './SheetCard';
 import { PackCard } from './PackCard';
+import { PaginationBar } from './PaginationBar';
 import { AdSlot } from './AdSlot';
 import { CategoryHeroSlider } from './CategoryHeroSlider';
+
+const CATEGORY_PAGE_SIZE = 24;
 
 type SheetDifficulty = ColoringSheet['difficulty'];
 
@@ -83,18 +86,25 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
   onColorOnline,
 }) => {
   const [selectedDifficulty, setSelectedDifficulty] = useState<SheetDifficulty | 'all'>('all');
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [bundleProgress, setBundleProgress] = useState<CategoryBundleProgress | null>(null);
   const [bundleError, setBundleError] = useState<string | null>(null);
   const [bundleJustFinished, setBundleJustFinished] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const gridTopRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset difficulty filter & FAQ accordion when navigating between categories/subcategories
+  // Reset difficulty filter, pagination & FAQ accordion when navigating between categories/subcategories
   useEffect(() => {
     setSelectedDifficulty('all');
+    setCurrentPage(1);
     setOpenFaqIdx(0);
     setBundleError(null);
     setBundleJustFinished(false);
   }, [categoryId, activeSubcategory]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedDifficulty]);
 
   // Sheets matching active sub-category route (before difficulty filter)
   const subcategoryScopedSheets = useMemo(() => {
@@ -128,12 +138,21 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
     return subcategoryScopedSheets.filter((s) => s.difficulty === selectedDifficulty);
   }, [subcategoryScopedSheets, selectedDifficulty]);
 
-  // Group visible sheets by sub-category so every section gets its own "+ Add All (Y)" button
+  const totalPages = Math.max(1, Math.ceil(visibleSheets.length / CATEGORY_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  // Paginated slice (strictly 24 cards per view to keep DOM size & mobile CWV fast)
+  const paginatedSheets = useMemo(() => {
+    const start = (safePage - 1) * CATEGORY_PAGE_SIZE;
+    return visibleSheets.slice(start, start + CATEGORY_PAGE_SIZE);
+  }, [visibleSheets, safePage]);
+
+  // Group current page's sheets by sub-category so every section keeps its own "+ Add All (Y)" button
   const groupedSections = useMemo(() => {
     const groups = new Map<string, ColoringSheet[]>();
     const order: string[] = [];
 
-    for (const sheet of visibleSheets) {
+    for (const sheet of paginatedSheets) {
       const subName = sheetSubcategoryById.get(sheet.id) || categoryLabel;
       if (!groups.has(subName)) {
         groups.set(subName, []);
@@ -147,13 +166,32 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
       slug: slugify(name),
       sheets: groups.get(name)!,
     }));
-  }, [visibleSheets, sheetSubcategoryById, categoryLabel]);
+  }, [paginatedSheets, sheetSubcategoryById, categoryLabel]);
+
+  const handleCategoryPageChange = (nextPage: number) => {
+    setCurrentPage(nextPage);
+    if (gridTopRef.current) {
+      gridTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const allVisibleInPrintSet = useMemo(
     () =>
       visibleSheets.length > 0 &&
       visibleSheets.every((sheet) => printSetIds.has(sheet.id)),
     [visibleSheets, printSetIds]
+  );
+
+  // Keep category description copy dynamically synced with active filtered sheet count
+  const dynamicSeo = useMemo(
+    () =>
+      getCategorySeoContent(
+        categoryId,
+        categoryLabel,
+        visibleSheets.length,
+        activeSubcategory || undefined
+      ) || seo,
+    [categoryId, categoryLabel, visibleSheets.length, activeSubcategory, seo]
   );
 
   const headingTitle = activeSubcategory
@@ -182,7 +220,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
     try {
       await buildAndDownloadCategoryPdfPack({
         collectionTitle: packCollectionName,
-        subtitle: seo.leadIntro,
+        subtitle: dynamicSeo.leadIntro,
         sheets: visibleSheets,
         locale,
         paperSize,
@@ -280,11 +318,11 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
             {/* 2-Paragraph SEO Header Introduction (120–160 words) */}
             <div className="mt-5 space-y-3 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed max-w-3xl">
-              <p>{seo.headerIntroParagraphs[0]}</p>
-              <p>{seo.headerIntroParagraphs[1]}</p>
+              <p>{dynamicSeo.headerIntroParagraphs[0]}</p>
+              <p>{dynamicSeo.headerIntroParagraphs[1]}</p>
             </div>
 
-            {/* Unboxed Metadata Line + Paper Size Toggle */}
+            {/* Unboxed Metadata Line + Mobile/Tablet Paper Size Toggle (desktop uses global Header toggle) */}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#E2E8F0] dark:border-slate-800">
               <p className="text-xs sm:text-sm font-bold text-[#0F1E36] dark:text-slate-200 tabular-nums">
                 {visibleSheets.length}{' '}
@@ -292,14 +330,14 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 <span className="mx-2 text-[#94A3B8]">•</span>
                 300 DPI PDF
                 <span className="mx-2 text-[#94A3B8]">•</span>
-                US Letter &amp; A4
+                {t.pack.usLetter} &amp; A4
                 <span className="mx-2 text-[#94A3B8]">•</span>
                 No Sign-Up
               </p>
 
-              <div className="flex items-center gap-2">
+              <div className="flex lg:hidden items-center gap-2">
                 <span className="text-xs font-semibold text-[#64748B] dark:text-slate-400 whitespace-nowrap">
-                  Paper size:
+                  {t.pack.paperFormat}:
                 </span>
                 <div
                   role="group"
@@ -315,7 +353,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                         : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
                     }`}
                   >
-                    US Letter
+                    {t.pack.usLetter}
                   </button>
                   <button
                     type="button"
@@ -564,8 +602,8 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="space-y-10">
-            {groupedSections.map((group) => {
+          <div ref={gridTopRef} className="scroll-mt-32 space-y-10">
+            {groupedSections.map((group, groupIdx) => {
               const sectionAllAdded = group.sheets.every((s) =>
                 printSetIds.has(s.id)
               );
@@ -635,13 +673,14 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
                   {/* Coloring Page Card Grid */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                    {group.sheets.map((sheet) => (
+                    {group.sheets.map((sheet, sheetIdx) => (
                       <SheetCard
                         key={sheet.id}
                         sheet={sheet}
                         locale={locale}
                         t={t}
                         paperSize={paperSize}
+                        priority={safePage === 1 && groupIdx === 0 && sheetIdx < 4}
                         inPrintSet={printSetIds.has(sheet.id)}
                         onOpenSheet={onOpenSheet}
                         onTogglePrintSet={onTogglePrintSet}
@@ -652,6 +691,14 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 </section>
               );
             })}
+
+            <PaginationBar
+              currentPage={safePage}
+              totalItems={visibleSheets.length}
+              pageSize={CATEGORY_PAGE_SIZE}
+              itemLabel="coloring pages"
+              onPageChange={handleCategoryPageChange}
+            />
           </div>
         )}
 
@@ -699,7 +746,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             </h2>
 
             <div className="space-y-4 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              {seo.extendedGuide.map((para, idx) => (
+              {dynamicSeo.extendedGuide.map((para, idx) => (
                 <p key={idx}>{para}</p>
               ))}
             </div>
@@ -719,7 +766,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                   2. Fit to Printable Area
                 </div>
                 <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
-                  Choose US Letter or A4 above so crisp 300 DPI borders never clip.
+                  Choose {t.pack.usLetter} or A4 above so crisp 300 DPI borders never clip.
                 </p>
               </div>
               <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-3.5">
@@ -743,7 +790,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
               {activeSubcategory || categoryLabel} Coloring Pages FAQ
             </h3>
             <div className="space-y-2.5">
-              {seo.faqs.map((faq, idx) => {
+              {dynamicSeo.faqs.map((faq, idx) => {
                 const isOpen = openFaqIdx === idx;
                 return (
                   <div

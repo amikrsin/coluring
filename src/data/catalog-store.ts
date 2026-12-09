@@ -1,5 +1,6 @@
 import rawCatalogJson from './catalog.json';
 import { SEED_PACKS, SEED_SHEETS } from './seed-data';
+import { getLineArtDataUri } from './line-art';
 import { TRANSLATIONS } from '../i18n/translations';
 import {
   AdminCatalogSheet,
@@ -10,6 +11,55 @@ import {
   PackWithSheets,
   StaticCatalogDocument,
 } from '../types';
+
+/**
+ * Cleans CSV-escaped doubled quotes (e.g. `""Smiling Baby Unicorn""` -> `"Smiling Baby Unicorn"`)
+ * and strips redundant wrapping quotes from catalog titles and descriptions.
+ */
+export function cleanCatalogText(value: string | undefined | null): string {
+  if (!value) return '';
+  let text = value.trim();
+  // Strip outer paired double quotes if CSV double-wrapped the entire field
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+    const inner = text.slice(1, -1);
+    if (!inner.includes('"') || inner.includes('""')) {
+      text = inner;
+    }
+  }
+  // Unescape doubled CSV quotes anywhere inside the text
+  text = text.replace(/""+/g, '"');
+  return text.trim();
+}
+
+/**
+ * Standardizes theme/category display labels to consistent plural forms (e.g. "Flower" -> "Flowers").
+ */
+export function normalizeThemeLabel(label: string | undefined | null): string {
+  const cleaned = cleanCatalogText(label);
+  if (!cleaned) return '';
+  if (/^flower$/i.test(cleaned)) return 'Flowers';
+  return cleaned;
+}
+
+const WORKSHEET_PATTERN =
+  /\b(tracing|handwriting|cursive|strokes?|worksheet|dotted\s+lines?|dashed\s+shape|letter\s+mapping|word\s+tracking|vertical\s+path|pre-writing|penmanship)\b/i;
+
+/**
+ * Identifies tracing, handwriting, and educational practice worksheets so illustrated
+ * coloring feeds ("New Coloring Pages" & "Most Popular") stay strictly for coloring sheets.
+ */
+export function isWorksheetSheet(sheet: {
+  category?: string;
+  subcategory?: string;
+  title?: string | { en: string };
+  tags?: string[];
+}): boolean {
+  if (sheet.category === 'worksheets') return true;
+  const titleStr =
+    typeof sheet.title === 'string' ? sheet.title : sheet.title?.en || '';
+  const hay = `${titleStr} ${sheet.subcategory || ''} ${(sheet.tags || []).join(' ')}`;
+  return WORKSHEET_PATTERN.test(hay);
+}
 
 export const ADMIN_CATALOG_STORAGE_KEY = 'colorworld_admin_catalog_v1';
 
@@ -155,11 +205,20 @@ export function buildStorefrontCatalog(
 ): CatalogResponse {
   const seedSheetMap = new Map(SEED_SHEETS.map((s) => [s.id, s]));
 
+  const seenWorksheetThumbs = new Set<string>();
+
   const sheets: ColoringSheet[] = doc.sheets.map((item) => {
     const existingSeed = seedSheetMap.get(item.id) || seedSheetMap.get(item.slug);
     const safeCategory = (
       KNOWN_CATEGORIES.has(item.category) ? item.category : item.category
     ) as CategoryId;
+
+    const cleanTitle = cleanCatalogText(item.title) || item.slug || item.id;
+    const cleanDescription = cleanCatalogText(item.seoDescription);
+    const cleanSubcategory = item.subcategory ? cleanCatalogText(item.subcategory) : undefined;
+    const cleanEditorial = item.editorialContent
+      ? cleanCatalogText(item.editorialContent)
+      : undefined;
 
     const isRemotePdf =
       item.sourcePdfUrl ||
@@ -179,18 +238,40 @@ export function buildStorefrontCatalog(
         ? normalizedCatSlug
         : rawPackSlug;
 
+    const sheetId = item.slug || item.id;
+    const worksheetFlag = isWorksheetSheet({
+      category: safeCategory,
+      subcategory: cleanSubcategory,
+      title: cleanTitle,
+      tags: item.tags,
+    });
+
+    // Replace duplicate preview artwork on tracing/handwriting worksheets with distinct bespoke art
+    let resolvedThumb = item.previewWebpUrl;
+    let resolvedLineArt = item.lineArtUrl || item.previewWebpUrl;
+    if (worksheetFlag && resolvedThumb) {
+      const thumbKey = resolvedThumb.trim().toLowerCase();
+      if (seenWorksheetThumbs.has(thumbKey)) {
+        const distinctUri = getLineArtDataUri(`${sheetId}-${slugify(cleanTitle)}`);
+        resolvedThumb = distinctUri;
+        resolvedLineArt = distinctUri;
+      } else {
+        seenWorksheetThumbs.add(thumbKey);
+      }
+    }
+
     return {
-      id: item.slug || item.id,
+      id: sheetId,
       packSlug: safePackSlug,
       title: existingSeed
-        ? { ...existingSeed.title, en: item.title }
-        : { en: item.title },
+        ? { ...existingSeed.title, en: cleanTitle }
+        : { en: cleanTitle },
       description: existingSeed
-        ? { ...existingSeed.description, en: item.seoDescription }
-        : { en: item.seoDescription },
-      editorialContent: item.editorialContent?.trim() || undefined,
+        ? { ...existingSeed.description, en: cleanDescription }
+        : { en: cleanDescription },
+      editorialContent: cleanEditorial || undefined,
       category: safeCategory,
-      subcategory: item.subcategory,
+      subcategory: cleanSubcategory,
       difficulty: item.difficulty,
       ageRange: item.ageRange || '4–10 yrs',
       tags: item.tags,
@@ -204,8 +285,8 @@ export function buildStorefrontCatalog(
       isTrending: item.isTrending,
       isHot: item.isHot,
       createdAt: item.createdAt || new Date().toISOString().split('T')[0],
-      thumbnailUrl: item.previewWebpUrl,
-      lineArtUrl: item.lineArtUrl || item.previewWebpUrl,
+      thumbnailUrl: resolvedThumb,
+      lineArtUrl: resolvedLineArt,
       sourcePdfUrl: isRemotePdf ? item.sourcePdfUrl || item.pdfUrl : undefined,
       pdfUrls: {
         a4: item.pdfUrl,
@@ -226,7 +307,7 @@ export function buildStorefrontCatalog(
     sheetsByCat.set(s.category, catList);
   }
 
-  // Hydrate existing SEED_PACKS with updated sheets + append auto-packs for new custom categories/packs
+  // Hydrate existing SEED_PACKS with updated sheets + unify category-level counts
   const packs: PackWithSheets[] = [];
   const usedPackSlugs = new Set<string>();
 
@@ -239,6 +320,13 @@ export function buildStorefrontCatalog(
     const combinedMap = new Map<string, ColoringSheet>();
     matched.forEach((s) => combinedMap.set(s.id, s));
     fallbackById.forEach((s) => combinedMap.set(s.id, s));
+
+    // Single source of truth: if a pack represents a whole category, keep its sheet count synced with that category
+    if (seedPack.slug === seedPack.category) {
+      const catAll = sheetsByCat.get(seedPack.category) || [];
+      catAll.forEach((s) => combinedMap.set(s.id, s));
+    }
+
     const packSheets = Array.from(combinedMap.values());
 
     if (packSheets.length > 0) {
@@ -259,16 +347,22 @@ export function buildStorefrontCatalog(
   }
 
   // Create collections for any newly added custom packSlugs from Admin CRUD / Bulk Import
-  for (const [packSlug, packSheets] of sheetsByPack.entries()) {
-    if (usedPackSlugs.has(packSlug) || packSheets.length === 0) continue;
-    const lead = packSheets[0];
+  for (const [packSlug, rawPackSheets] of sheetsByPack.entries()) {
+    if (usedPackSlugs.has(packSlug) || rawPackSheets.length === 0) continue;
+    const lead = rawPackSheets[0];
+    // Keep category-level auto-packs synced with the full category count (fixes Everyday Objects 42 vs 43 etc.)
+    const packSheets =
+      packSlug === slugify(lead.category)
+        ? sheetsByCat.get(lead.category) || rawPackSheets
+        : rawPackSheets;
     const catMeta = doc.categories.find((c) => c.id === lead.category);
-    const enLabel =
+    const enLabel = normalizeThemeLabel(
       catMeta?.label ||
-      packSlug
-        .split('-')
-        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
-        .join(' ');
+        packSlug
+          .split('-')
+          .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+          .join(' ')
+    );
     const esLabel =
       (TRANSLATIONS.es.categories as Record<string, string>)[lead.category] || enLabel;
     packs.push({
@@ -309,11 +403,18 @@ export function buildStorefrontCatalog(
     })
     .slice(0, 8);
 
-  const newSheets = [...sheets]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 12);
+  // Separate illustrated coloring sheets from tracing/handwriting worksheets
+  const illustratedColoringSheets = sheets.filter((s) => !isWorksheetSheet(s));
+  const worksheetSheets = sheets
+    .filter((s) => isWorksheetSheet(s))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const topSheets = [...sheets]
+  const newSource = illustratedColoringSheets.length > 0 ? illustratedColoringSheets : sheets;
+  const newSheets = [...newSource]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 16);
+
+  const topSheets = [...newSource]
     .sort((a, b) => {
       const aScore = a.upvotes - a.downvotes + a.views * 0.02 + (a.isHot ? 1500 : 0);
       const bScore = b.upvotes - b.downvotes + b.views * 0.02 + (b.isHot ? 1500 : 0);
@@ -328,6 +429,7 @@ export function buildStorefrontCatalog(
     trendingPacks,
     newSheets,
     topSheets,
+    worksheetSheets,
     totalSheets: sheets.length,
     totalPacks: packs.length,
     source: 'local-r2-emulator',
@@ -479,14 +581,15 @@ export function parseBulkImportInput(
       map[k.toLowerCase().replace(/[^a-z0-9]/g, '')] = v;
     });
 
-    const title = String(map.title || map.name || '').trim();
+    const title = cleanCatalogText(String(map.title || map.name || ''));
     const rawSlug = String(map.slug || map.id || '').trim();
     const slug = slugify(rawSlug || title);
     if (!title && !slug) continue;
 
     const finalTitle = title || slug.replace(/-/g, ' ');
     const category = slugify(String(map.category || 'animals')) || 'animals';
-    const subcategory = String(map.subcategory || map.subcat || 'General').trim() || 'General';
+    const subcategory =
+      cleanCatalogText(String(map.subcategory || map.subcat || 'General')) || 'General';
     const packSlug = slugify(String(map.packslug || map.pack || category)) || category;
 
     const generated = generateR2Links(defaultR2BaseUrl, slug, 'flat');
@@ -498,10 +601,10 @@ export function parseBulkImportInput(
 
     const rawTags = map.tags;
     const tags = Array.isArray(rawTags)
-      ? rawTags.map((t) => String(t).trim()).filter(Boolean)
+      ? rawTags.map((t) => cleanCatalogText(String(t))).filter(Boolean)
       : String(rawTags || '')
           .split(/[;|,]/)
-          .map((t) => t.trim())
+          .map((t) => cleanCatalogText(t))
           .filter(Boolean);
 
     const isTrending = parseBool(map.istrending ?? map.trending);
@@ -515,7 +618,7 @@ export function parseBulkImportInput(
       category,
       subcategory,
       difficulty: normalizeDifficulty(map.difficulty),
-      ageRange: String(map.agerange || '4–10 yrs').trim() || '4–10 yrs',
+      ageRange: cleanCatalogText(String(map.agerange || '4–10 yrs')) || '4–10 yrs',
       isTrending,
       isHot,
       previewWebpUrl,
@@ -523,17 +626,19 @@ export function parseBulkImportInput(
       pdfLetterUrl: String(map.pdfletterurl || '').trim() || pdfUrl,
       lineArtUrl: String(map.linearturl || '').trim() || previewWebpUrl,
       seoDescription:
-        String(map.seodescription || map.description || '').trim() ||
+        cleanCatalogText(String(map.seodescription || map.description || '')) ||
         `Free printable ${finalTitle} coloring page in A4 and US Letter PDF.`,
       editorialContent:
-        String(
-          map.editorialcontent ||
-            map.pagearticle ||
-            map.pagedescription ||
-            map.longdescription ||
-            map.article ||
-            ''
-        ).trim() || undefined,
+        cleanCatalogText(
+          String(
+            map.editorialcontent ||
+              map.pagearticle ||
+              map.pagedescription ||
+              map.longdescription ||
+              map.article ||
+              ''
+          )
+        ) || undefined,
       tags: tags.length > 0 ? tags : [category, slug],
       views: Number(map.views) || 120,
       upvotes: Number(map.upvotes) || 15,

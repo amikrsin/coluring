@@ -54,9 +54,10 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
         guide.featuredImage,
         guide.title,
         guide.category,
-        guide.excerpt
+        guide.excerpt,
+        guide.slug
       ),
-    [guide.featuredImage, guide.title, guide.category, guide.excerpt]
+    [guide.featuredImage, guide.title, guide.category, guide.excerpt, guide.slug]
   );
 
   // Pick 3 related published guides (same category prioritized first)
@@ -390,7 +391,8 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
                 item.featuredImage,
                 item.title,
                 item.category,
-                item.excerpt
+                item.excerpt,
+                item.slug
               );
               return (
                 <article

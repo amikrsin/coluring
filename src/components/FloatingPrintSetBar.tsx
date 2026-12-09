@@ -204,14 +204,14 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
                   {sheets.length} {sheets.length === 1 ? t.card.page : t.card.pages}
                 </button>
                 <div className="text-[13px] text-slate-300 leading-snug flex items-center gap-1.5 whitespace-nowrap mt-0.5">
-                  <span className="hidden sm:inline">in your print set</span>
+                  <span className="hidden sm:inline">{t.printTray.inYourPrintSet}</span>
                   <span aria-hidden="true" className="hidden sm:inline">·</span>
                   <button
                     type="button"
                     onClick={onClearAll}
                     className="underline underline-offset-2 text-slate-300 hover:text-white font-medium cursor-pointer"
                   >
-                    clear
+                    {t.printTray.clear}
                   </button>
                 </div>
               </div>
@@ -228,14 +228,14 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
               {buildingPdf ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  <span className="sm:hidden">Building...</span>
-                  <span className="hidden sm:inline">Building PDF...</span>
+                  <span className="sm:hidden">{t.printTray.buildingShort}</span>
+                  <span className="hidden sm:inline">{t.printTray.buildingPdf}</span>
                 </>
               ) : (
                 <>
                   <ArrowDown className="w-4 h-4 shrink-0" strokeWidth={2.75} />
-                  <span className="sm:hidden">Download PDF</span>
-                  <span className="hidden sm:inline">Download as one PDF</span>
+                  <span className="sm:hidden">{t.printTray.downloadPdf}</span>
+                  <span className="hidden sm:inline">{t.printTray.downloadAsOnePdf}</span>
                 </>
               )}
             </motion.button>

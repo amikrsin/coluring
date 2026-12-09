@@ -910,10 +910,96 @@ export const LINE_ART_LIBRARY: Record<string, LineArtDefinition> = {
       <rect x="628" y="857" width="44" height="44" fill="#FFFFFF" stroke="${STROKE}" stroke-width="5"/>
     `,
   },
+  'cursive-angular-strokes': {
+    id: 'cursive-angular-strokes',
+    viewBox: '0 0 800 1000',
+    svgInner: `
+      <rect x="44" y="44" width="712" height="912" rx="20" fill="#FFFFFF" stroke="${STROKE}" stroke-width="5"/>
+      <line x1="84" y1="128" x2="716" y2="128" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="196" x2="716" y2="196" stroke="${STROKE}" stroke-width="3"/>
+      <!-- Row 1: Continuous Cursive Loops -->
+      <path d="M96,192 C116,110 156,110 144,192 C164,110 204,110 192,192 C212,110 252,110 240,192 C260,110 300,110 288,192 C308,110 348,110 336,192 C356,110 396,110 384,192 C404,110 444,110 432,192 C452,110 492,110 480,192 C500,110 540,110 528,192 C548,110 588,110 576,192 C596,110 636,110 624,192 C644,110 684,110 698,192" fill="none" stroke="${STROKE}" stroke-width="5" stroke-dasharray="14 10" stroke-linecap="round"/>
+
+      <!-- Row 2: Sharp Mountain Angular Strokes -->
+      <line x1="84" y1="306" x2="716" y2="306" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="382" x2="716" y2="382" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M96,380 L146,274 L196,380 L246,274 L296,380 L346,274 L396,380 L446,274 L496,380 L546,274 L596,380 L646,274 L696,380" fill="none" stroke="${STROKE}" stroke-width="5.5" stroke-dasharray="14 10" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Row 3: Castle Battlement Right Angles -->
+      <line x1="84" y1="490" x2="716" y2="490" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="566" x2="716" y2="566" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M96,564 L96,464 L164,464 L164,564 L232,564 L232,464 L300,464 L300,564 L368,564 L368,464 L436,464 L436,564 L504,564 L504,464 L572,464 L572,564 L640,564 L640,464 L700,464 L700,564" fill="none" stroke="${STROKE}" stroke-width="5" stroke-dasharray="12 10" stroke-linecap="round"/>
+
+      <!-- Row 4: Alternating Arc + Peak Strokes -->
+      <line x1="84" y1="680" x2="716" y2="680" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="756" x2="716" y2="756" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M96,754 Q146,640 196,754 L246,650 L296,754 Q346,640 396,754 L446,650 L496,754 Q546,640 596,754 L646,650 L696,754" fill="none" stroke="${STROKE}" stroke-width="5" stroke-dasharray="12 10" stroke-linecap="round"/>
+
+      <!-- Row 5: Guided Diamond & Star Practice -->
+      <polygon points="160,820 202,868 160,916 118,868" fill="#FFFFFF" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <polygon points="320,820 362,868 320,916 278,868" fill="#FFFFFF" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <polygon points="480,820 522,868 480,916 438,868" fill="#FFFFFF" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <polygon points="640,820 682,868 640,916 598,868" fill="#FFFFFF" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+    `,
+  },
+  'advanced-handwriting-strokes': {
+    id: 'advanced-handwriting-strokes',
+    viewBox: '0 0 800 1000',
+    svgInner: `
+      <rect x="44" y="44" width="712" height="912" rx="20" fill="#FFFFFF" stroke="${STROKE}" stroke-width="5"/>
+      <!-- Ruled Handwriting Band 1: Tall & Short Ascender Loops -->
+      <line x1="84" y1="112" x2="716" y2="112" stroke="${STROKE}" stroke-width="2.5"/>
+      <line x1="84" y1="168" x2="716" y2="168" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="224" x2="716" y2="224" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M104,222 C136,222 154,116 136,116 C118,116 122,222 162,222 C188,222 198,168 184,168 C170,168 176,222 214,222 C246,222 264,116 246,116 C228,116 232,222 272,222 C298,222 308,168 294,168 C280,168 286,222 324,222 C356,222 374,116 356,116 C338,116 342,222 382,222 C408,222 418,168 404,168 C390,168 396,222 434,222 C466,222 484,116 466,116 C448,116 452,222 492,222 C518,222 528,168 514,168 C500,168 506,222 544,222 C576,222 594,116 576,116 C558,116 562,222 602,222 C628,222 638,168 624,168 C610,168 616,222 686,222" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="12 8" stroke-linecap="round"/>
+
+      <!-- Ruled Band 2: Figure-8 Ribbon Penmanship -->
+      <line x1="84" y1="306" x2="716" y2="306" stroke="${STROKE}" stroke-width="2.5"/>
+      <line x1="84" y1="362" x2="716" y2="362" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="418" x2="716" y2="418" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M110,362 C110,308 182,308 182,362 C182,416 254,416 254,362 C254,308 326,308 326,362 C326,416 398,416 398,362 C398,308 470,308 470,362 C470,416 542,416 542,362 C542,308 614,308 614,362 C614,416 686,416 686,362" fill="none" stroke="${STROKE}" stroke-width="5" stroke-dasharray="14 9" stroke-linecap="round"/>
+
+      <!-- Ruled Band 3: Slanted Oval Drills -->
+      <line x1="84" y1="504" x2="716" y2="504" stroke="${STROKE}" stroke-width="2.5"/>
+      <line x1="84" y1="560" x2="716" y2="560" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="616" x2="716" y2="616" stroke="${STROKE}" stroke-width="3"/>
+      <ellipse cx="145" cy="560" rx="34" ry="52" transform="rotate(14 145 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <ellipse cx="255" cy="560" rx="34" ry="52" transform="rotate(14 255 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <ellipse cx="365" cy="560" rx="34" ry="52" transform="rotate(14 365 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <ellipse cx="475" cy="560" rx="34" ry="52" transform="rotate(14 475 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <ellipse cx="585" cy="560" rx="34" ry="52" transform="rotate(14 585 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+      <ellipse cx="675" cy="560" rx="28" ry="50" transform="rotate(14 675 560)" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="10 8"/>
+
+      <!-- Ruled Band 4: Descender Tails & Under-Curves -->
+      <line x1="84" y1="704" x2="716" y2="704" stroke="${STROKE}" stroke-width="2.5"/>
+      <line x1="84" y1="760" x2="716" y2="760" stroke="#94A3B8" stroke-width="2.5" stroke-dasharray="10 8"/>
+      <line x1="84" y1="816" x2="716" y2="816" stroke="${STROKE}" stroke-width="3"/>
+      <path d="M104,760 Q144,704 184,760 L156,884 C146,906 184,906 198,864 L224,760 Q264,704 304,760 L276,884 C266,906 304,906 318,864 L344,760 Q384,704 424,760 L396,884 C386,906 424,906 438,864 L464,760 Q504,704 544,760 L516,884 C506,906 544,906 558,864 L584,760 Q624,704 664,760 L692,816" fill="none" stroke="${STROKE}" stroke-width="4.5" stroke-dasharray="12 8" stroke-linecap="round"/>
+    `,
+  },
 };
 
 export function getLineArtSvg(sheetId: string): string {
-  const art = LINE_ART_LIBRARY[sheetId] || LINE_ART_LIBRARY['dino-trex'];
+  const direct = LINE_ART_LIBRARY[sheetId];
+  if (direct) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${direct.viewBox}" width="800" height="1000" style="background:#FFFFFF">${direct.svgInner}</svg>`;
+  }
+  const lower = sheetId.toLowerCase();
+  let art = LINE_ART_LIBRARY['dino-trex'];
+  if (lower.includes('cursive') || lower.includes('angular')) {
+    art = LINE_ART_LIBRARY['cursive-angular-strokes'];
+  } else if (lower.includes('advanced') || lower.includes('handwriting')) {
+    art = LINE_ART_LIBRARY['advanced-handwriting-strokes'];
+  } else if (lower.includes('trac') || lower.includes('worksheet') || lower.includes('stroke')) {
+    const worksheetKeys = [
+      'worksheet-tracing-mapping',
+      'cursive-angular-strokes',
+      'advanced-handwriting-strokes',
+    ];
+    let hash = 0;
+    for (let i = 0; i < lower.length; i++) hash = (hash * 31 + lower.charCodeAt(i)) >>> 0;
+    art = LINE_ART_LIBRARY[worksheetKeys[hash % worksheetKeys.length]];
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${art.viewBox}" width="800" height="1000" style="background:#FFFFFF">${art.svgInner}</svg>`;
 }
 

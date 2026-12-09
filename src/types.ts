@@ -107,6 +107,7 @@ export interface CatalogResponse {
   trendingPacks: PackWithSheets[];
   newSheets: ColoringSheet[];
   topSheets: ColoringSheet[];
+  worksheetSheets: ColoringSheet[];
   totalSheets: number;
   totalPacks: number;
   source: 'cloudflare-r2-d1' | 'local-r2-emulator';

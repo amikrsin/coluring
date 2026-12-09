@@ -11,7 +11,7 @@ interface FaqSectionProps {
 const FAQ_ITEMS_EN = [
   {
     q: 'Are all Clorzilla printable PDFs completely free with no sign-up?',
-    a: 'Yes. Every coloring sheet, holiday collection, preschool worksheet, and monthly calendar downloads in one click with zero account registration and no watermarks. Parents and teachers may print unlimited copies for home or classroom use.',
+    a: 'Yes. Every coloring sheet, holiday collection, preschool worksheet, and monthly calendar downloads in one click with zero account registration and clean artwork free of invasive watermarks. Parents and teachers may print unlimited copies for home or classroom use.',
   },
   {
     q: 'What is the difference between A4 and US Letter PDFs?',
@@ -30,7 +30,7 @@ const FAQ_ITEMS_EN = [
 const FAQ_ITEMS_ES = [
   {
     q: '¿Todos los PDFs imprimibles de Clorzilla son gratis y sin registro?',
-    a: 'Sí. Cada lámina para colorear, colección festiva, ficha educativa y calendario se descarga en un clic sin crear cuenta y sin marcas de agua. Padres y profesores pueden imprimir copias ilimitadas para casa o el aula.',
+    a: 'Sí. Cada lámina para colorear, colección festiva, ficha educativa y calendario se descarga en un clic sin crear cuenta y con láminas limpias sin marcas de agua invasivas. Padres y profesores pueden imprimir copias ilimitadas para casa o el aula.',
   },
   {
     q: '¿Cuál es la diferencia entre los PDF en formato A4 y Carta US?',

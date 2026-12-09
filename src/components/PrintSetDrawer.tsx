@@ -146,7 +146,7 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
             <h2 className="text-base font-extrabold">{t.printTray.title}</h2>
             <p className="text-xs text-slate-300 tabular-nums">
               {sheets.length} {sheets.length === 1 ? t.card.page : t.card.pages} ·{' '}
-              {t.printTray.paperSizeNote} {paperSize === 'a4' ? 'A4' : 'US Letter'}
+              {t.printTray.paperSizeNote} {paperSize === 'a4' ? 'A4' : t.pack.usLetter}
             </p>
           </div>
           <button
@@ -181,7 +181,7 @@ export const PrintSetDrawer: React.FC<PrintSetDrawerProps> = ({
                 paperSize === 'letter' ? 'bg-[#2A9D8F] text-white' : 'text-[#64748B] dark:text-slate-300'
               }`}
             >
-              US Letter
+              {t.pack.usLetter}
             </button>
           </div>
         </div>

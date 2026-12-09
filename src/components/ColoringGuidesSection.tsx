@@ -59,7 +59,8 @@ export const ColoringGuidesSection: React.FC<ColoringGuidesSectionProps> = ({
             guide.featuredImage,
             guide.title,
             guide.category,
-            guide.excerpt
+            guide.excerpt,
+            guide.slug
           );
           return (
             <article

@@ -13,31 +13,31 @@ export async function stampPdfBytesWithDomain(
   try {
     const doc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
     const font = await doc.embedFont(StandardFonts.Helvetica);
-    const label = `${BRAND_DOMAIN}  |  Free Printable`;
-    const fontSize = 8.5;
+    const label = `${BRAND_DOMAIN}`;
+    const fontSize = 7.5;
     const textWidth = font.widthOfTextAtSize(label, fontSize);
 
     for (const page of doc.getPages()) {
       const { width } = page.getSize();
-      const boxW = textWidth + 20;
+      const boxW = textWidth + 16;
       const boxX = Math.max(12, (width - boxW) / 2);
 
-      // Clean white margin backing so footer text stays legible on any page
+      // Clean white margin backing so subtle margin credit never overlaps artwork
       page.drawRectangle({
         x: boxX,
-        y: 8,
+        y: 7,
         width: boxW,
-        height: 15,
+        height: 12,
         color: rgb(1, 1, 1),
-        opacity: 0.92,
+        opacity: 0.88,
       });
 
       page.drawText(label, {
         x: (width - textWidth) / 2,
-        y: 12,
+        y: 10,
         size: fontSize,
         font,
-        color: rgb(0.38, 0.44, 0.52),
+        color: rgb(0.58, 0.64, 0.72),
       });
     }
 
@@ -48,8 +48,8 @@ export async function stampPdfBytesWithDomain(
 }
 
 /**
- * Composites a coloring canvas onto a crisp white export canvas with a clean
- * `clorzilla.com` bottom footer bar for JPG/PNG image downloads and printouts.
+ * Composites a coloring canvas onto a crisp white export canvas with a very subtle
+ * margin credit line for JPG/PNG downloads and printouts.
  */
 export function createBrandedCanvasImageDataUrl(
   sourceCanvas: HTMLCanvasElement,
@@ -58,7 +58,7 @@ export function createBrandedCanvasImageDataUrl(
 ): string {
   const w = sourceCanvas.width;
   const h = sourceCanvas.height;
-  const footerHeight = Math.max(36, Math.round(h * 0.036));
+  const footerHeight = Math.max(24, Math.round(h * 0.024));
 
   const out = document.createElement('canvas');
   out.width = w;
@@ -72,24 +72,12 @@ export function createBrandedCanvasImageDataUrl(
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(sourceCanvas, 0, 0, w, h);
 
-  // Subtle divider line above footer
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = Math.max(1, Math.round(w * 0.001));
-  ctx.beginPath();
-  ctx.moveTo(Math.round(w * 0.04), h + 1);
-  ctx.lineTo(Math.round(w * 0.96), h + 1);
-  ctx.stroke();
-
-  const fontSize = Math.max(14, Math.round(footerHeight * 0.44));
-  ctx.fillStyle = '#475569';
-  ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const fontSize = Math.max(11, Math.round(footerHeight * 0.44));
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(
-    `${BRAND_DOMAIN}  ·  Free Printable & Online Coloring`,
-    w / 2,
-    h + footerHeight / 2 + 1
-  );
+  ctx.fillText(BRAND_DOMAIN, w / 2, h + footerHeight / 2);
 
   return out.toDataURL(mimeType, quality);
 }

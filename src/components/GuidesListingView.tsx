@@ -164,7 +164,8 @@ export const GuidesListingView: React.FC<GuidesListingViewProps> = ({
               guide.featuredImage,
               guide.title,
               guide.category,
-              guide.excerpt
+              guide.excerpt,
+              guide.slug
             );
             return (
               <article

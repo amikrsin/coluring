@@ -3,12 +3,14 @@ import { ArrowRight } from 'lucide-react';
 import { Locale, PackWithSheets } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
+import { normalizeThemeLabel } from '../data/catalog-store';
 import { renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 
 interface PackCardProps {
   pack: PackWithSheets;
   locale: Locale;
   t: TranslationDictionary;
+  priority?: boolean;
   showGrowthBadge?: boolean;
   onOpenPack: (slug: string) => void;
 }
@@ -17,7 +19,7 @@ export const PackCard: React.FC<PackCardProps> = ({
   pack,
   locale,
   t,
-  showGrowthBadge = false,
+  priority = false,
   onOpenPack,
 }) => {
   const title = getText(pack.title, locale);
@@ -77,7 +79,7 @@ export const PackCard: React.FC<PackCardProps> = ({
         {(!leadSheet || !previewSrc || !imgLoaded) && (
           <div
             aria-hidden="true"
-            className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+            className="absolute inset-1.5 rounded-lg skeleton-shimmer"
           />
         )}
         {leadSheet && previewSrc ? (
@@ -85,7 +87,9 @@ export const PackCard: React.FC<PackCardProps> = ({
             ref={imgRef}
             src={previewSrc}
             alt={title}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
+            decoding="async"
             referrerPolicy="no-referrer"
             onLoad={() => setImgLoaded(true)}
             onError={(e) => {
@@ -93,7 +97,7 @@ export const PackCard: React.FC<PackCardProps> = ({
               if (!leadSheet.sourcePdfUrl && img.src !== fallbackUri) img.src = fallbackUri;
               setImgLoaded(true);
             }}
-            className={`relative w-full h-full object-contain transition-all duration-200 group-hover:scale-[1.04] ${
+            className={`relative w-full h-full object-contain contrast-[1.2] transition-all duration-200 group-hover:scale-[1.04] ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />
@@ -105,7 +109,7 @@ export const PackCard: React.FC<PackCardProps> = ({
       {/* Pack Metadata */}
       <div className="mt-3.5 flex-1 flex flex-col">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2A9D8F] dark:text-[#6FD8C8]">
-          <span>{t.categories[pack.category] || pack.category}</span>
+          <span>{normalizeThemeLabel(t.categories[pack.category] || pack.category)}</span>
           <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">
             ·
           </span>

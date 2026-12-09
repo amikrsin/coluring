@@ -20,6 +20,7 @@ export interface TranslationDictionary {
     worksheets: string;
     calendars: string;
     forTeachers: string;
+    guides: string;
     searchPlaceholder: string;
     printSet: string;
   };
@@ -49,6 +50,9 @@ export interface TranslationDictionary {
     communityRanked: string;
     directoryBadge: string;
     activeFormat: string;
+    worksheetsBadge: string;
+    worksheetsTitle: string;
+    worksheetsSub: string;
   };
   time: {
     inPrefix: string;
@@ -76,6 +80,7 @@ export interface TranslationDictionary {
   pack: {
     backHome: string;
     paperFormat: string;
+    usLetter: string;
     downloadAllPdfs: string;
     addPackToTray: string;
     relatedPacks: string;
@@ -111,6 +116,11 @@ export interface TranslationDictionary {
     printAll: string;
     downloadPdf: string;
     paperSizeNote: string;
+    inYourPrintSet: string;
+    clear: string;
+    downloadAsOnePdf: string;
+    buildingPdf: string;
+    buildingShort: string;
   };
   pwa: {
     installApp: string;
@@ -160,12 +170,13 @@ const EN: TranslationDictionary = {
     worksheets: 'Worksheets',
     calendars: 'Calendars',
     forTeachers: 'For Teachers',
+    guides: 'Guides',
     searchPlaceholder: 'Search dinosaurs, unicorns, Christmas...',
     printSet: 'Print Set',
   },
   hero: {
     title: 'Free Printable Coloring Pages for Kids, Parents & Teachers',
-    subtitle: 'Instant A4 & US Letter vector PDFs and an interactive Color Online studio — no account, no watermark, ready in one click.',
+    subtitle: 'Clean printables with no invasive watermarks — instant A4 & US Letter 300 DPI PDFs and an interactive Color Online studio, ready in one click.',
     searchPlaceholder: 'Search free printable coloring pages, holidays, worksheets...',
     searchButton: 'Search',
     popularLabel: 'Popular:',
@@ -189,6 +200,9 @@ const EN: TranslationDictionary = {
     communityRanked: 'Community Ranked',
     directoryBadge: 'Directory',
     activeFormat: 'Active Format',
+    worksheetsBadge: 'Learning Practice',
+    worksheetsTitle: 'Printable Worksheets & Tracing',
+    worksheetsSub: 'Line tracing, handwriting strokes, and pre-K practice sheets separated from coloring feeds.',
   },
   time: {
     inPrefix: 'In',
@@ -216,6 +230,7 @@ const EN: TranslationDictionary = {
   pack: {
     backHome: 'Back to Home',
     paperFormat: 'Paper Size',
+    usLetter: 'US Letter',
     downloadAllPdfs: 'Print Entire Pack',
     addPackToTray: 'Add Pack to Print Set',
     relatedPacks: 'More Packs You May Like',
@@ -251,6 +266,11 @@ const EN: TranslationDictionary = {
     printAll: 'Print Packet',
     downloadPdf: 'Download PDF',
     paperSizeNote: 'Formatted for',
+    inYourPrintSet: 'in your print set',
+    clear: 'clear',
+    downloadAsOnePdf: 'Download as one PDF',
+    buildingPdf: 'Building PDF...',
+    buildingShort: 'Building...',
   },
   pwa: {
     installApp: 'Install App',
@@ -315,12 +335,13 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Fichas',
       calendars: 'Calendarios',
       forTeachers: 'Profesores',
+      guides: 'Guías',
       searchPlaceholder: 'Buscar dinosaurios, unicornios, Navidad...',
       printSet: 'Lote',
     },
     hero: {
       title: 'Dibujos para Colorear Gratis para Imprimir y Pintar Online',
-      subtitle: 'PDFs vectoriales en A4 y Carta US al instante o pinta en nuestro lienzo interactivo — sin registro ni marcas de agua.',
+      subtitle: 'Imprimibles limpios sin marcas de agua invasivas — PDFs en A4 y Carta US al instante o pinta online en un clic.',
       searchPlaceholder: 'Busca dibujos para colorear, fichas y festivos gratis...',
       searchButton: 'Buscar',
       popularLabel: 'Populares:',
@@ -344,6 +365,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       communityRanked: 'Favoritos de la Comunidad',
       directoryBadge: 'Directorio',
       activeFormat: 'Formato activo',
+      worksheetsBadge: 'Práctica Escolar',
+      worksheetsTitle: 'Fichas Educativas y Trazos',
+      worksheetsSub: 'Trazado de líneas, caligrafía y fichas preescolares separadas de los dibujos.',
     },
     time: {
       inPrefix: 'En',
@@ -372,6 +396,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       ...EN.pack,
       backHome: 'Volver al Inicio',
       paperFormat: 'Tamaño de Papel',
+      usLetter: 'Carta US',
       downloadAllPdfs: 'Imprimir Pack',
       addPackToTray: 'Añadir al Lote',
       relatedPacks: 'Packs Relacionados',
@@ -407,6 +432,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       printAll: 'Imprimir Lote',
       downloadPdf: 'Descargar PDF',
       paperSizeNote: 'Formato seleccionado:',
+      inYourPrintSet: 'en tu lote de impresión',
+      clear: 'vaciar',
+      downloadAsOnePdf: 'Descargar en un PDF',
+      buildingPdf: 'Creando PDF...',
+      buildingShort: 'Creando...',
     },
     pwa: {
       installApp: 'Instalar App',
@@ -468,6 +498,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Fiches',
       calendars: 'Calendriers',
       forTeachers: 'Enseignants',
+      guides: 'Guides',
       searchPlaceholder: 'Rechercher dinosaures, licornes, Noël...',
       printSet: 'À imprimer',
     },
@@ -506,6 +537,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       easy: 'Facile',
       medium: 'Moyen',
       detailed: 'Détaillé',
+    },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Format papier',
+      usLetter: 'Lettre US',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'dans votre lot',
+      clear: 'vider',
+      downloadAsOnePdf: 'Télécharger en un PDF',
+      buildingPdf: 'Création du PDF...',
+      buildingShort: 'Création...',
     },
     canvas: {
       ...EN.canvas,
@@ -548,6 +592,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Arbeitsblätter',
       calendars: 'Kalender',
       forTeachers: 'Für Lehrer',
+      guides: 'Ratgeber',
       searchPlaceholder: 'Dinosaurier, Einhörner, Weihnachten suchen...',
       printSet: 'Druckset',
     },
@@ -586,6 +631,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       easy: 'Einfach',
       medium: 'Mittel',
       detailed: 'Detailreich',
+    },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Papierformat',
+      usLetter: 'US Letter',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'in deinem Druckset',
+      clear: 'leeren',
+      downloadAsOnePdf: 'Als ein PDF laden',
+      buildingPdf: 'PDF wird erstellt...',
+      buildingShort: 'Erstelle...',
     },
     canvas: {
       ...EN.canvas,
@@ -628,6 +686,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Atividades',
       calendars: 'Calendários',
       forTeachers: 'Professores',
+      guides: 'Guias',
       searchPlaceholder: 'Buscar dinossauros, unicórnios, Natal...',
       printSet: 'Imprimir',
     },
@@ -667,6 +726,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       medium: 'Médio',
       detailed: 'Detalhado',
     },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Tamanho do papel',
+      usLetter: 'Carta EUA',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'no seu conjunto',
+      clear: 'limpar',
+      downloadAsOnePdf: 'Baixar em um PDF',
+      buildingPdf: 'Gerando PDF...',
+      buildingShort: 'Gerando...',
+    },
     categories: {
       animals: 'Animais',
       dinosaurs: 'Dinossauros',
@@ -690,6 +762,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Schede',
       calendars: 'Calendari',
       forTeachers: 'Insegnanti',
+      guides: 'Guide',
       searchPlaceholder: 'Cerca dinosauri, unicorni, Natale...',
       printSet: 'Stampa',
     },
@@ -729,6 +802,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       medium: 'Medio',
       detailed: 'Dettagliato',
     },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Formato carta',
+      usLetter: 'Lettera US',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'nel tuo set di stampa',
+      clear: 'svuota',
+      downloadAsOnePdf: 'Scarica in un PDF',
+      buildingPdf: 'Creazione PDF...',
+      buildingShort: 'Creazione...',
+    },
     categories: {
       animals: 'Animali',
       dinosaurs: 'Dinosauri',
@@ -752,6 +838,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Werkbladen',
       calendars: 'Kalenders',
       forTeachers: 'Leraren',
+      guides: 'Gidsen',
       searchPlaceholder: 'Zoek dinosaurussen, eenhoorns, Kerst...',
       printSet: 'Printset',
     },
@@ -791,6 +878,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       medium: 'Gemiddeld',
       detailed: 'Gedetailleerd',
     },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Papierformaat',
+      usLetter: 'US Letter',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'in je printset',
+      clear: 'wissen',
+      downloadAsOnePdf: 'Download als één PDF',
+      buildingPdf: 'PDF maken...',
+      buildingShort: 'Maken...',
+    },
     categories: {
       animals: 'Dieren',
       dinosaurs: 'Dinosaurussen',
@@ -814,6 +914,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       worksheets: 'Karty pracy',
       calendars: 'Kalendarze',
       forTeachers: 'Dla nauczycieli',
+      guides: 'Poradniki',
       searchPlaceholder: 'Szukaj dinozaurów, jednorożców, Świąt...',
       printSet: 'Do druku',
     },
@@ -852,6 +953,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       easy: 'Łatwe',
       medium: 'Średnie',
       detailed: 'Szczegółowe',
+    },
+    pack: {
+      ...EN.pack,
+      paperFormat: 'Format papieru',
+      usLetter: 'US Letter',
+    },
+    printTray: {
+      ...EN.printTray,
+      inYourPrintSet: 'w zestawie do druku',
+      clear: 'wyczyść',
+      downloadAsOnePdf: 'Pobierz jako 1 PDF',
+      buildingPdf: 'Tworzenie PDF...',
+      buildingShort: 'Tworzenie...',
     },
     categories: {
       animals: 'Zwierzęta',

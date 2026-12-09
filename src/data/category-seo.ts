@@ -77,7 +77,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
       },
       {
         q: 'Are these fantasy coloring sheets free for birthday parties and classrooms?',
-        a: 'Yes! Print as many copies as you need for personal, party, homeschool, and classroom use with zero account registration or watermarks.',
+        a: 'Yes! Print as many copies as you need for personal, party, homeschool, and classroom use with zero account registration and no invasive watermarks.',
       },
     ],
   },
@@ -99,7 +99,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
     faqs: [
       {
         q: 'Can I print these holiday coloring pages for a classroom party?',
-        a: 'Absolutely. All Clorzilla seasonal sheets are free for personal, family, community, and classroom printing with no watermark and no sign-up required.',
+        a: 'Absolutely. All Clorzilla seasonal sheets are free for personal, family, community, and classroom printing with no invasive watermarks and no sign-up required.',
       },
       {
         q: 'How do I print an entire holiday pack at once?',
@@ -323,7 +323,7 @@ const CATEGORY_SEO_MAP: Record<string, CategorySeoContent> = {
       'Save prep time with free printable classroom coloring pages, student award certificates, and no-prep activity sheets formatted for clean 300 DPI photocopying in US Letter and A4.',
     headerIntroParagraphs: [
       'Save valuable prep time with free printable classroom coloring pages, student award certificates, and no-prep activity sheets built specifically for teachers, librarians, and homeschool educators. Every sheet features crisp, high-contrast black line art that photocopies cleanly for an entire class.',
-      'There are never login walls, paywalls, or watermarks—choose US Letter or A4 above, click "Download All Pages as 1 PDF" to print an instant substitute-teacher or fast-finisher packet, or add favorite sheets into a custom Print Set.',
+      'There are never login walls, paywalls, or invasive watermarks—choose US Letter or A4 above, click "Download All Pages as 1 PDF" to print an instant substitute-teacher or fast-finisher packet, or add favorite sheets into a custom Print Set.',
     ],
     extendedGuide: [
       'Every educator printable on Clorzilla is engineered for fast, economical school photocopying at 300 DPI on US Letter and A4 trays. For student award certificates and Friday celebration ribbons, printing on 65–80 lb white or pastel cardstock creates keepsakes students love taking home to share with families.',
@@ -370,7 +370,7 @@ export function getCategorySeoContent(
       leadIntro: `Explore free printable ${subLower} coloring pages from our ${lower} collection—ready in crisp 300 DPI US Letter and A4 PDF formats or interactive online coloring.`,
       headerIntroParagraphs: [
         `Browse our curated ${subLower} coloring pages inside the ${cleanLabel} collection, thoughtfully drawn with clean black outlines suited for toddlers, elementary kids, parents, and teachers. Every sheet lists its difficulty level and age recommendation so you can find the perfect match quickly.`,
-        `All ${subLower} sheets print sharply at 300 DPI on both US Letter and A4 paper with zero sign-up required. Download individual pages, merge all ${sheetCount} ${subLower} sheets into one printable PDF booklet in a single click, or color directly in your browser with Color Online.`,
+        `All ${subLower} sheets print sharply at 300 DPI on both US Letter and A4 paper with zero sign-up required. Download individual pages, ${sheetCount === 1 ? `download this ${subLower} sheet as a printable PDF in a single click` : `merge all ${sheetCount} ${subLower} sheets into one printable PDF booklet in a single click`}, or color directly in your browser with Color Online.`,
       ],
     };
   }

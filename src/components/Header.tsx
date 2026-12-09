@@ -19,6 +19,7 @@ import {
   AdminCategoryItem,
   CategoryId,
   ColoringSheet,
+  AdminHolidayTickerItem,
   Locale,
   PackWithSheets,
   PaperSize,
@@ -29,6 +30,7 @@ import {
   TranslationDictionary,
   getText,
 } from '../i18n/translations';
+import { normalizeThemeLabel, slugify } from '../data/catalog-store';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getLineArtDataUri } from '../data/line-art';
 
@@ -63,7 +65,7 @@ const SearchThumb: React.FC<{ sheet?: ColoringSheet; alt: string }> = ({ sheet, 
       {(!src || !loaded) && (
         <span
           aria-hidden="true"
-          className="absolute inset-0.5 rounded bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
+          className="absolute inset-0.5 rounded skeleton-shimmer"
         />
       )}
       {src && (
@@ -96,6 +98,8 @@ interface HeaderProps {
   packs: PackWithSheets[];
   sheets: ColoringSheet[];
   adminCategories?: AdminCategoryItem[];
+  holidayTicker?: AdminHolidayTickerItem[];
+  isHomePage?: boolean;
   activeRoute: string;
   onNavigate: (path: string) => void;
   onChangeLocale: (locale: Locale) => void;
@@ -110,7 +114,11 @@ const COLORING_MEGA_CATEGORIES: { id: CategoryId; hot?: boolean }[] = [
   { id: 'animals' },
   { id: 'space' },
   { id: 'vehicles' },
+  { id: 'holidays' },
   { id: 'mandalas' },
+  { id: 'worksheets' },
+  { id: 'calendars' },
+  { id: 'teachers' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -121,20 +129,37 @@ export const Header: React.FC<HeaderProps> = ({
   packs,
   sheets,
   adminCategories,
+  holidayTicker,
+  isHomePage = false,
   activeRoute,
   onNavigate,
   onChangeLocale,
   onChangePaperSize,
   onToggleTheme,
-  onOpenColorOnline,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState<'coloring' | 'holidays' | 'lang' | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const topHeaderRef = useRef<HTMLElement>(null);
   const secondaryNavRef = useRef<HTMLElement>(null);
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isHomePage) {
+      setScrolledPastHero(true);
+      return;
+    }
+    const handleScroll = () => {
+      setScrolledPastHero(window.scrollY > 340);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isHomePage]);
+
+  const showHeaderSearch = !isHomePage || scrolledPastHero;
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -196,35 +221,144 @@ export const Header: React.FC<HeaderProps> = ({
   const countByCategory = (cat: string) =>
     sheets.filter((s) => s.category === cat).length;
 
-  const megaCategories = (
-    adminCategories && adminCategories.length > 0
-      ? adminCategories
-          .filter((c) => c.navGroup !== 'worksheets' && c.navGroup !== 'holidays')
-          .map((c) => ({
+  // Sync ALL populated themes into the "Coloring Pages" mega-menu (no artificial 8-item cap or excluded themes)
+  const megaCategories = (() => {
+    const seen = new Set<string>();
+    const list: {
+      id: string;
+      label: string;
+      hot: boolean;
+      count: number;
+      subcategories: string[];
+    }[] = [];
+
+    const sourceCats =
+      adminCategories && adminCategories.length > 0
+        ? adminCategories.map((c) => ({
             id: c.id,
-            label:
-              (t.categories as Record<string, string>)[c.id] || c.label,
+            label: normalizeThemeLabel(
+              (t.categories as Record<string, string>)[c.id] || c.label
+            ),
             hot: Boolean(c.isHot),
-            count: countByCategory(c.id),
             subcategories: c.subcategories.filter((sub) =>
               sheets.some((s) => s.category === c.id && s.subcategory === sub)
             ),
           }))
-      : COLORING_MEGA_CATEGORIES.map((c) => ({
-          id: c.id,
-          label: t.categories[c.id],
-          hot: Boolean(c.hot),
-          count: countByCategory(c.id),
-          subcategories: [] as string[],
-        }))
-  )
-    .filter((c) => c.count > 0)
-    .slice(0, 8);
+        : COLORING_MEGA_CATEGORIES.map((c) => ({
+            id: c.id,
+            label: normalizeThemeLabel(t.categories[c.id]),
+            hot: Boolean(c.hot),
+            subcategories: [] as string[],
+          }));
+
+    for (const c of sourceCats) {
+      const count = countByCategory(c.id);
+      if (count > 0 && !seen.has(c.id)) {
+        seen.add(c.id);
+        list.push({ ...c, count });
+      }
+    }
+
+    // Append any dynamically populated themes present in sheets (e.g., Everyday Objects, Toddler & Minimalist, Flowers)
+    for (const sheet of sheets) {
+      if (!seen.has(sheet.category)) {
+        const count = countByCategory(sheet.category);
+        if (count > 0) {
+          seen.add(sheet.category);
+          const fallbackLabel = sheet.category
+            .split('-')
+            .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+            .join(' ');
+          list.push({
+            id: sheet.category,
+            label: normalizeThemeLabel(
+              (t.categories as Record<string, string>)[sheet.category] || fallbackLabel
+            ),
+            hot: false,
+            count,
+            subcategories: [],
+          });
+        }
+      }
+    }
+    return list;
+  })();
 
   const holidayPacks = packs.filter(
     (p) => p.category === 'holidays' && p.sheets.length > 0
   );
+
+  // Build rich seasonal links for the Holidays dropdown (subcategories + holiday packs + ticker events)
+  const holidayDropdownLinks = (() => {
+    const items: { key: string; title: string; subtitle: string; path: string }[] = [];
+    const seenTitles = new Set<string>();
+
+    // 1. Direct holiday subcategories that have sheets (e.g., Christmas, Thanksgiving, New Year's Day, Valentine's Day)
+    const holidaySheets = sheets.filter((s) => s.category === 'holidays');
+    const subCounts = new Map<string, number>();
+    for (const hs of holidaySheets) {
+      if (hs.subcategory) {
+        subCounts.set(hs.subcategory, (subCounts.get(hs.subcategory) || 0) + 1);
+      }
+    }
+    for (const [subName, count] of subCounts.entries()) {
+      const key = subName.toLowerCase();
+      if (!seenTitles.has(key)) {
+        seenTitles.add(key);
+        items.push({
+          key: `sub-${slugify(subName)}`,
+          title: subName,
+          subtitle: `${count} ${count === 1 ? t.card.page : t.card.pages} · 300 DPI PDF`,
+          path: `/${locale}/category/holidays/${slugify(subName)}`,
+        });
+      }
+    }
+
+    // 2. Named holiday packs
+    for (const pack of holidayPacks) {
+      const title = getText(pack.title, locale);
+      const key = title.toLowerCase();
+      if (!seenTitles.has(key)) {
+        seenTitles.add(key);
+        items.push({
+          key: `pack-${pack.slug}`,
+          title,
+          subtitle: `${pack.sheets.length} ${pack.sheets.length === 1 ? t.card.page : t.card.pages}`,
+          path: `/${locale}/coloring-pages/${pack.slug}`,
+        });
+      }
+    }
+
+    // 3. Direct seasonal highlights from holidayTicker (Christmas, New Year's Day, Valentine's Day, etc.)
+    if (holidayTicker && holidayTicker.length > 0) {
+      for (const evt of holidayTicker) {
+        const key = evt.title.toLowerCase();
+        if (!seenTitles.has(key) && items.length < 6) {
+          seenTitles.add(key);
+          const matchingPack = packs.find((p) => p.slug === evt.categorySlug);
+          const matchingSub = Array.from(subCounts.keys()).find(
+            (sub) => slugify(sub) === slugify(evt.title) || slugify(sub) === evt.categorySlug
+          );
+          const path = matchingSub
+            ? `/${locale}/category/holidays/${slugify(matchingSub)}`
+            : matchingPack
+            ? `/${locale}/coloring-pages/${matchingPack.slug}`
+            : `/${locale}/search?q=${encodeURIComponent(evt.title)}`;
+          items.push({
+            key: `evt-${evt.id}`,
+            title: evt.title,
+            subtitle: `${t.nav.holidays} · Free 300 DPI PDF`,
+            path,
+          });
+        }
+      }
+    }
+
+    return items.slice(0, 6);
+  })();
+
   const hasHolidays = countByCategory('holidays') > 0;
+  const hasHolidaysDropdown = holidayDropdownLinks.length >= 2;
   const hasWorksheets = countByCategory('worksheets') > 0;
   const hasCalendars = countByCategory('calendars') > 0;
   const hasTeachers = countByCategory('teachers') > 0;
@@ -251,11 +385,12 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
 
-          {/* Live Header Search Bar */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="relative flex-1 min-w-0 max-w-md hidden md:block"
-          >
+          {/* Live Header Search Bar (hidden at top of homepage so hero search isn't duplicated above the fold) */}
+          {showHeaderSearch ? (
+            <form
+              onSubmit={handleSearchSubmit}
+              className="relative flex-1 min-w-0 max-w-md hidden md:block"
+            >
             <div className="relative flex items-center">
               <input
                 type="search"
@@ -325,34 +460,37 @@ export const Header: React.FC<HeaderProps> = ({
                           <button
                             key={sheet.id}
                             type="button"
-                            onClick={() => {
-                              setSearchFocused(false);
-                              setSearchQuery('');
-                              onNavigate(`/page/${sheet.id}`);
-                            }}
-                            className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
-                          >
-                            <span className="flex items-center gap-2.5 min-w-0">
-                              <SearchThumb
-                                sheet={sheet}
-                                alt={getText(sheet.title, locale)}
-                              />
-                              <span className="text-sm font-medium truncate">
-                                {getText(sheet.title, locale)}
+                              onClick={() => {
+                                setSearchFocused(false);
+                                setSearchQuery('');
+                                onNavigate(`/${locale}/page/${sheet.id}`);
+                              }}
+                              className="w-full px-2.5 py-2 rounded-lg hover:bg-[#FAF8F5] dark:hover:bg-slate-800 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <SearchThumb
+                                  sheet={sheet}
+                                  alt={getText(sheet.title, locale)}
+                                />
+                                <span className="text-sm font-medium truncate">
+                                  {getText(sheet.title, locale)}
+                                </span>
                               </span>
-                            </span>
-                            <span className="text-xs font-bold text-[#E63946] shrink-0 ml-2">
-                              View &amp; PDF
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </form>
+                              <span className="text-xs font-bold text-[#E63946] shrink-0 ml-2">
+                                View &amp; PDF
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </form>
+          ) : (
+            <div className="hidden md:block flex-1" aria-hidden="true" />
+          )}
 
           {/* Right Utility Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -385,7 +523,7 @@ export const Header: React.FC<HeaderProps> = ({
                     : 'text-slate-200 hover:text-white'
                 }`}
               >
-                US Letter
+                {t.pack.usLetter}
               </button>
             </div>
 
@@ -425,12 +563,12 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Light / Dark Toggle */}
+            {/* Light / Dark Toggle (visible on sm+; moved inside drawer on 375px phones to prevent overflow) */}
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+              className="hidden sm:flex w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 items-center justify-center text-white transition-colors cursor-pointer shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-[#FFB703]" />
@@ -516,25 +654,41 @@ export const Header: React.FC<HeaderProps> = ({
               />
             </button>
 
-            {/* Holidays Mega Dropdown (only if populated) */}
-            {hasHolidays && (
-              <button
-                type="button"
-                onClick={() => setOpenMenu(openMenu === 'holidays' ? null : 'holidays')}
-                className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                  openMenu === 'holidays' || activeRoute === 'holidays'
-                    ? 'bg-[#E63946] text-white'
-                    : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
-                }`}
-              >
-                {t.nav.holidays}
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform ${
-                    openMenu === 'holidays' ? 'rotate-180' : ''
+            {/* Holidays Mega Dropdown (or direct link when fewer than 2 seasonal entries exist) */}
+            {hasHolidays &&
+              (hasHolidaysDropdown ? (
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu(openMenu === 'holidays' ? null : 'holidays')}
+                  className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                    openMenu === 'holidays' || activeRoute === 'category:holidays'
+                      ? 'bg-[#E63946] text-white'
+                      : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
                   }`}
-                />
-              </button>
-            )}
+                >
+                  {t.nav.holidays}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      openMenu === 'holidays' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(`/${locale}/category/holidays`);
+                  }}
+                  className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                    activeRoute === 'category:holidays'
+                      ? 'bg-[#E63946] text-white'
+                      : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {t.nav.holidays}
+                </button>
+              ))}
 
             {hasWorksheets && (
               <button
@@ -594,7 +748,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => {
                 setOpenMenu(null);
-                onNavigate('/guides');
+                onNavigate(`/${locale}/guides`);
               }}
               className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                 activeRoute === 'guides' || activeRoute === 'guide'
@@ -603,7 +757,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Guides
+              {t.nav.guides}
             </button>
           </div>
 
@@ -674,28 +828,45 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {/* Mega Dropdown Drawer: Holidays */}
-        {openMenu === 'holidays' && (
+        {/* Mega Dropdown Drawer: Holidays (Direct Seasonal Links + Browse All) */}
+        {openMenu === 'holidays' && hasHolidaysDropdown && (
           <div className="absolute left-0 right-0 bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 shadow-2xl z-40">
-            <div className="max-w-[1280px] mx-auto px-8 py-6 grid grid-cols-3 gap-4">
-              {holidayPacks.map((pack) => (
+            <div className="max-w-[1280px] mx-auto px-8 py-6">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-extrabold text-[#64748B] dark:text-slate-400">
+                  {t.categories.holidays}
+                </h3>
                 <button
-                  key={pack.slug}
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(`/${locale}/coloring-pages/${pack.slug}`);
+                    onNavigate(`/${locale}/category/holidays`);
                   }}
-                  className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer"
+                  className="text-xs font-extrabold text-[#E63946] hover:underline cursor-pointer"
                 >
-                  <div className="text-sm font-bold text-[#1E293B] dark:text-slate-100">
-                    {getText(pack.title, locale)}
-                  </div>
-                  <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1">
-                    {getText(pack.subtitle, locale)}
-                  </div>
+                  {t.sections.viewAll} →
                 </button>
-              ))}
+              </div>
+              <div className="grid grid-cols-3 gap-3.5">
+                {holidayDropdownLinks.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onNavigate(item.path);
+                    }}
+                    className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="text-sm font-bold text-[#1E293B] dark:text-slate-100 truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1 truncate">
+                      {item.subtitle}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -766,16 +937,40 @@ export const Header: React.FC<HeaderProps> = ({
                       : 'text-[#64748B] dark:text-slate-300'
                   }`}
                 >
-                  US Letter
+                  {t.pack.usLetter}
                 </button>
               </div>
+            </div>
+
+            {/* Mobile Appearance Switcher (kept in drawer on < 640px to keep 375px header clutter-free) */}
+            <div className="flex sm:hidden items-center justify-between gap-3">
+              <span className="text-xs font-bold text-[#64748B] dark:text-slate-400">
+                Theme
+              </span>
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="h-8 px-3 rounded-full bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#1E293B] dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-[#FFB703]" />
+                    <span>Light</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-[#64748B]" />
+                    <span>Dark</span>
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { label: t.nav.top, path: `/${locale}/top`, show: true },
                 { label: t.nav.trending, path: `/${locale}/trending`, show: true },
-                { label: 'Guides', path: '/guides', show: true },
+                { label: t.nav.guides, path: `/${locale}/guides`, show: true },
                 { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
                 { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
                 { label: t.nav.calendars, path: `/${locale}/category/calendars`, show: hasCalendars },
