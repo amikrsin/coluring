@@ -14,6 +14,8 @@ import {
   BookOpen,
   GraduationCap,
   Palette,
+  PenTool,
+  Wrench,
 } from 'lucide-react';
 import {
   AdminCategoryItem,
@@ -139,7 +141,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [openMenu, setOpenMenu] = useState<'coloring' | 'holidays' | 'lang' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'coloring' | 'holidays' | 'tools' | 'lang' | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const topHeaderRef = useRef<HTMLElement>(null);
@@ -744,6 +746,26 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
+            {/* Tools Dropdown */}
+            <button
+              type="button"
+              onClick={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}
+              aria-expanded={openMenu === 'tools'}
+              className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                openMenu === 'tools' || activeRoute === 'tool-letter-tracing'
+                  ? 'bg-[#2A9D8F] text-white'
+                  : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              Tools
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  openMenu === 'tools' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -870,6 +892,43 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
         )}
+
+        {/* Mega Dropdown Drawer: Free Printable Tools */}
+        {openMenu === 'tools' && (
+          <div className="absolute left-0 right-0 bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 shadow-2xl z-40">
+            <div className="max-w-[1280px] mx-auto px-8 py-6">
+              <h3 className="text-xs font-extrabold text-[#64748B] dark:text-slate-400 mb-3">
+                Free Printable Worksheet Tools
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(
+                      locale === 'en'
+                        ? '/tools/letter-tracing-generator'
+                        : `/${locale}/tools/letter-tracing-generator`
+                    );
+                  }}
+                  className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#2A9D8F] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#2A9D8F]/15 text-[#2A9D8F] flex items-center justify-center shrink-0">
+                    <PenTool className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                      Letter Tracing Generator
+                    </div>
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Custom dotted, dashed &amp; cursive A–Z, numbers, and name worksheets in 300 DPI PDF.
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* Mobile & Tablet Collapsible Drawer (< 1024px) anchored below sticky header */}
@@ -970,6 +1029,14 @@ export const Header: React.FC<HeaderProps> = ({
               {[
                 { label: t.nav.top, path: `/${locale}/top`, show: true },
                 { label: t.nav.trending, path: `/${locale}/trending`, show: true },
+                {
+                  label: 'Letter Tracing Tool',
+                  path:
+                    locale === 'en'
+                      ? '/tools/letter-tracing-generator'
+                      : `/${locale}/tools/letter-tracing-generator`,
+                  show: true,
+                },
                 { label: t.nav.guides, path: `/${locale}/guides`, show: true },
                 { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
                 { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },

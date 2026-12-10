@@ -127,7 +127,20 @@ export const Footer: React.FC<FooterProps> = ({
 
           <div>
             <h3 className="text-sm font-extrabold text-white mb-2">{t.footer.resources}</h3>
-            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(
+                    locale === 'en'
+                      ? '/tools/letter-tracing-generator'
+                      : `/${locale}/tools/letter-tracing-generator`
+                  )
+                }
+                className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Letter Tracing Generator
+              </button>
               <button
                 type="button"
                 onClick={() => onNavigate(`/${locale}/guides`)}

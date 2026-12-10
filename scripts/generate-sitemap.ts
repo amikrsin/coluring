@@ -108,6 +108,9 @@ function generateSitemap() {
     }
   }
 
+  // Interactive worksheet generator tools
+  entries.push(buildSingleUrlEntry('/tools/letter-tracing-generator', '0.9', 'weekly'));
+
   // Editorial Blog / Guides hub + published articles (/guides & /guides/:slug)
   entries.push(buildSingleUrlEntry('/guides', '0.85', 'weekly'));
   for (const guide of guidesFile.guides || []) {

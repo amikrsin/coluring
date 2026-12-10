@@ -236,6 +236,85 @@ export function resolveEdgePageSeo(
     };
   }
 
+  // Interactive Tool: Letter Tracing Worksheet Generator (/tools/letter-tracing-generator)
+  if (rest[0] === 'tools' && rest[1] === 'letter-tracing-generator') {
+    const path = '/tools/letter-tracing-generator';
+    const description =
+      'Generate custom printable letter tracing worksheets in Print Dashed, Dotted Trace, or Cursive Dashed. Free 300 DPI PDF downloads in US Letter and A4 with no sign-up.';
+    return {
+      title: 'Free Letter Tracing Worksheet Generator (300 DPI PDF) | Clorzilla',
+      description,
+      locale: 'en',
+      ogLocale: 'en_US',
+      ogType: 'website',
+      path,
+      canonicalUrl: `${base}${path}`,
+      robots: 'index, follow, max-image-preview:large',
+      image: resolveSocialImageUrl(undefined, base),
+      imageAlt: 'Clorzilla Free Letter Tracing Worksheet Generator in US Letter and A4',
+      alternates: [],
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebApplication',
+            name: 'Clorzilla Letter Tracing Worksheet Generator',
+            applicationCategory: 'EducationalApplication',
+            operatingSystem: 'All',
+            url: `${base}${path}`,
+            description,
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'USD',
+            },
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: 'Letter Tracing Worksheet Generator',
+                item: `${base}${path}`,
+              },
+            ],
+          },
+          {
+            '@type': 'FAQPage',
+            mainEntity: [
+              {
+                '@type': 'Question',
+                name: 'Are the generated letter tracing PDFs really free for teachers and parents?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Every worksheet you generate on Clorzilla is 100% free to download and print at 300 DPI for home practice, homeschooling, preschool, kindergarten, and classroom binders with no sign-up or paywall.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Which paper size and printer settings should I choose for crisp dotted lines?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Select US Letter (8.5 × 11 in) for North America or A4 (210 × 297 mm) for international printers. In your print dialog, choose "Actual Size" or "100% Scale" so the primary 3-line handwriting guides keep accurate spacing for young learners.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Can I create custom name tracing sheets or multi-page A–Z alphabet packs?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Click the "My Name" preset to type your child’s first and last name, or pick "A–Z Uppercase" or "a–z Lowercase" to automatically paginate the full alphabet into a single multi-page printable PDF.',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
   // Blog & Guides Listing (/guides) and Single Guide Pages (/guides/:slug)
   if (rest[0] === 'guides') {
     const publishedGuides = ((guidesDocument.guides || []) as BlogGuide[]).filter(

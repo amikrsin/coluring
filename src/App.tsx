@@ -67,6 +67,10 @@ import { ColoringGuidesSection } from './components/ColoringGuidesSection';
 import { GuidesListingView } from './components/GuidesListingView';
 import { GuideArticleView } from './components/GuideArticleView';
 import {
+  LETTER_TRACING_FAQS,
+  LetterTracingGeneratorView,
+} from './components/LetterTracingGeneratorView';
+import {
   GuidesDocument,
   loadGuidesDocument,
   resetGuidesDocument,
@@ -161,7 +165,8 @@ interface ParsedRoute {
     | 'admin'
     | 'legal'
     | 'guides'
-    | 'guide';
+    | 'guide'
+    | 'tool-letter-tracing';
   slug?: string;
   category?: CategoryId;
   guideCategory?: string;
@@ -201,6 +206,9 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   }
   if (LEGAL_SLUGS.has(rest[0] as LegalPageSlug)) {
     return { locale, view: 'legal', legalPage: rest[0] as LegalPageSlug };
+  }
+  if (rest[0] === 'tools' && rest[1] === 'letter-tracing-generator') {
+    return { locale, view: 'tool-letter-tracing' };
   }
   if (rest[0] === 'guides') {
     if (rest[1]) {
@@ -1028,6 +1036,62 @@ export default function App() {
       };
     }
 
+    if (route.view === 'tool-letter-tracing') {
+      const toolPath = '/tools/letter-tracing-generator';
+      const toolDesc =
+        'Generate custom printable letter tracing worksheets in Print Dashed, Dotted Trace, or Cursive Dashed. Free 300 DPI PDF downloads in US Letter and A4 with no sign-up.';
+      return {
+        title: 'Free Letter Tracing Worksheet Generator (300 DPI PDF) | Clorzilla',
+        description: toolDesc,
+        path: toolPath,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla Free Letter Tracing Worksheet Generator in US Letter and A4',
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'WebApplication',
+              name: 'Clorzilla Letter Tracing Worksheet Generator',
+              applicationCategory: 'EducationalApplication',
+              operatingSystem: 'All',
+              url: `${origin}${toolPath}`,
+              description: toolDesc,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: 'Letter Tracing Worksheet Generator',
+                  item: `${origin}${toolPath}`,
+                },
+              ],
+            },
+            {
+              '@type': 'FAQPage',
+              mainEntity: LETTER_TRACING_FAQS.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ],
+        },
+      };
+    }
+
     if (route.view === 'guides') {
       return {
         title: 'Coloring Guides, Printing Tips & Kids Activity Ideas | Clorzilla',
@@ -1264,14 +1328,19 @@ export default function App() {
 
   const isHomeView = route.view === 'home' || (route.view === 'pack' && !activePack);
   const isSheetDetailView = route.view === 'sheet' && Boolean(activeSheet);
+  const isTracingToolView = route.view === 'tool-letter-tracing';
 
   const rootBottomPadding = isSheetDetailView
     ? printSetSheets.length > 0
       ? 'pb-56 md:pb-28'
       : 'pb-36 md:pb-0'
-    : printSetSheets.length > 0
-      ? 'pb-24 sm:pb-28'
-      : '';
+    : isTracingToolView
+      ? printSetSheets.length > 0
+        ? 'pb-44 md:pb-28'
+        : 'pb-24 md:pb-0'
+      : printSetSheets.length > 0
+        ? 'pb-24 sm:pb-28'
+        : '';
 
   return (
     <div
@@ -1305,6 +1374,17 @@ export default function App() {
           locale={locale}
           onNavigate={navigate}
           onOpenCookieSettings={() => setCookieBannerVisible(true)}
+        />
+      )}
+
+      {/* VIEW 0.15: INTERACTIVE LETTER TRACING WORKSHEET GENERATOR (/tools/letter-tracing-generator) */}
+      {route.view === 'tool-letter-tracing' && (
+        <LetterTracingGeneratorView
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          onChangePaperSize={setPaperSize}
+          onNavigate={navigate}
         />
       )}
 
@@ -1931,7 +2011,9 @@ export default function App() {
         className={`no-print fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-2.5 px-3 sm:px-6 ${
           isSheetDetailView
             ? 'bottom-[calc(118px+env(safe-area-inset-bottom))] md:bottom-0 pb-2.5 md:pb-5'
-            : 'bottom-0 pb-3 sm:pb-5'
+            : isTracingToolView
+              ? 'bottom-[calc(72px+env(safe-area-inset-bottom))] md:bottom-0 pb-2.5 md:pb-5'
+              : 'bottom-0 pb-3 sm:pb-5'
         }`}
       >
         <FloatingPrintSetBar

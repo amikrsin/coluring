@@ -853,18 +853,49 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
           aria-modal="true"
           aria-label={`${title} full-screen preview`}
           onClick={() => setLightboxOpen(false)}
-          className="no-print fixed inset-0 z-50 bg-[#0B1320]/92 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-6"
+          className="no-print fixed inset-0 z-50 bg-[#0B1320]/92 backdrop-blur-sm flex flex-col items-center justify-between pt-3 sm:pt-5 px-3 sm:px-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))]"
         >
+          {/* Clean Top Header: Title, 300 DPI Printable + Interactive US Letter/A4 Toggle, and Close Button */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl flex items-center justify-between gap-3 mb-2.5 sm:mb-3"
+            className="w-full max-w-4xl flex items-center justify-between gap-3 shrink-0"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-sm sm:text-base font-extrabold text-white truncate">
                 {title}
               </div>
-              <div className="text-xs text-slate-300">
-                300 DPI Printable · {paperSize === 'letter' ? 'US Letter' : 'A4'}
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                <span className="whitespace-nowrap">300 DPI Printable</span>
+                <div
+                  role="group"
+                  aria-label="Paper size"
+                  className="inline-flex items-center rounded-lg bg-white/10 border border-white/15 p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={paperSize === 'letter'}
+                    onClick={() => onChangePaperSize('letter')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                      paperSize === 'letter'
+                        ? 'bg-white text-[#0F1E36] shadow-xs'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    {t.pack.usLetter}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={paperSize === 'a4'}
+                    onClick={() => onChangePaperSize('a4')}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                      paperSize === 'a4'
+                        ? 'bg-white text-[#0F1E36] shadow-xs'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    A4
+                  </button>
+                </div>
               </div>
             </div>
             <button
@@ -877,13 +908,62 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             </button>
           </div>
 
-          <div className="relative w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center">
+          {/* Centered Coloring Sheet Preview (strictly bounded clear of header and bottom floating bar) */}
+          <div className="relative w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center py-3 sm:py-4">
             <img
               src={previewSrc}
               alt={`${title} – Full-Screen Printable Coloring Page`}
               onClick={(e) => e.stopPropagation()}
-              className="max-h-full max-w-full object-contain rounded-xl bg-white p-2 sm:p-4 shadow-2xl contrast-[1.12]"
+              className="max-h-[70dvh] sm:max-h-[75vh] max-w-full w-auto h-auto object-contain rounded-xl bg-white p-2 sm:p-4 shadow-2xl contrast-[1.12]"
             />
+          </div>
+
+          {/* Sleek Floating Bottom Quick-Action Pill */}
+          <div
+            role="toolbar"
+            aria-label="Preview quick actions"
+            onClick={(e) => e.stopPropagation()}
+            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-20px)] rounded-full bg-[#0F1E36]/88 backdrop-blur-md border border-white/15 shadow-2xl p-1.5 flex items-center gap-1.5"
+          >
+            <button
+              type="button"
+              disabled={downloadingPdf}
+              onClick={handleDownloadFreePdf}
+              className="h-10 sm:h-11 px-3 sm:px-4 rounded-full bg-[#E63946] hover:bg-[#D62839] active:scale-[0.98] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            >
+              {downloadingPdf ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin shrink-0" />
+                  <span>Preparing...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span>Download PDF</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrintDirectly}
+              className="h-10 sm:h-11 px-3 sm:px-3.5 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFB703] shrink-0" />
+              <span>Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLightboxOpen(false);
+                onColorOnline(sheet);
+              }}
+              className="h-10 sm:h-11 px-3 sm:px-3.5 rounded-full bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Paintbrush className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Color Online</span>
+            </button>
           </div>
         </div>
       )}
