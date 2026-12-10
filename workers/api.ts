@@ -561,6 +561,10 @@ async function incrementMetric(
     ...current,
     [field]: current[field] + 1,
   };
+  if (!memoryMetrics.has(id) && memoryMetrics.size >= 2000) {
+    const oldestKey = memoryMetrics.keys().next().value;
+    if (oldestKey !== undefined) memoryMetrics.delete(oldestKey);
+  }
   memoryMetrics.set(id, next);
 
   if (env.DB) {
@@ -1321,7 +1325,7 @@ export async function handleEdgeRequest(
   }
 
   // 5. POST /api/sheets/:id/view
-  const viewMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]+)\/view$/i);
+  const viewMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]{1,96})\/view$/i);
   if (viewMatch && request.method === 'POST') {
     const id = viewMatch[1];
     const delta = await incrementMetric(env, id, 'viewsDelta');
@@ -1332,7 +1336,7 @@ export async function handleEdgeRequest(
   }
 
   // 6. POST /api/sheets/:id/vote
-  const voteMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]+)\/vote$/i);
+  const voteMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]{1,96})\/vote$/i);
   if (voteMatch && request.method === 'POST') {
     const id = voteMatch[1];
     let direction: 'up' | 'down' = 'up';

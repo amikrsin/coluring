@@ -249,7 +249,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
     <div className="flex-1 flex flex-col">
       {/* 1. CATEGORY PAGE HEADER SECTION */}
       <section className="bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] border-b border-[#E2E8F0] dark:border-slate-800">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-6 md:pt-8 md:pb-10">
           {/* Breadcrumbs: Home / Coloring Pages / <Category> [/ <Sub-Category>] */}
           <nav
             aria-label="Breadcrumb"
@@ -298,9 +298,9 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             )}
           </nav>
 
-          {/* Main Header Layout: Left Editorial Copy & CTAs + Right Category Preview Slider */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <div className="lg:col-span-7">
+          {/* Main Header Layout: Left Editorial Copy & CTAs + Right Category Preview Slider (tablet/desktop only) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-0 md:gap-8 lg:gap-10 items-center">
+            <div className="md:col-span-7">
               <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance">
                 {headingTitle}
               </h1>
@@ -476,9 +476,9 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             )}
             </div>
 
-            {/* Right-Side Category Hero Image Slider */}
+            {/* Right-Side Category Hero Image Slider (hidden on mobile; shown on tablet & desktop) */}
             {(visibleSheets.length > 0 || allCategorySheets.length > 0) && (
-              <div className="lg:col-span-5">
+              <div className="hidden md:block md:col-span-5">
                 <CategoryHeroSlider
                   sheets={visibleSheets.length > 0 ? visibleSheets : allCategorySheets}
                   categoryLabel={activeSubcategory || categoryLabel}
@@ -580,7 +580,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
       )}
 
       {/* MAIN CONTENT BODY */}
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-12">
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10 space-y-10 sm:space-y-12">
         {/* Coloring Sheets Grouped by Sub-Category (each section with its own "+ Add All (Y)" button) */}
         {visibleSheets.length === 0 ? (
           <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 text-center">

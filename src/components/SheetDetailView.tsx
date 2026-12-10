@@ -16,6 +16,8 @@ import {
   Sparkles,
   Maximize2,
   ShieldCheck,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -72,6 +74,25 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedSwatchHex, setCopiedSwatchHex] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    setLightboxOpen(false);
+  }, [sheet.id]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxOpen]);
 
   const dedicatedPreviewUrl =
     sheet.thumbnailUrl &&
@@ -241,16 +262,16 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     : categoryPath;
 
   return (
-    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 print:p-0 print:m-0 print:max-w-none">
-      {/* Breadcrumb Navigation: Home / Category / Sub-Category / Sheet Title */}
+    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-2 sm:py-8 print:p-0 print:m-0 print:max-w-none">
+      {/* Breadcrumb Navigation: Home / Category / Sub-Category (/ Sheet Title on md+) */}
       <nav
         aria-label="Breadcrumb"
-        className="no-print mb-6 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400"
+        className="no-print mb-1.5 sm:mb-6 flex flex-nowrap md:flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400 overflow-hidden"
       >
         <a
           href={`/${locale}/`}
           onClick={(e) => handleAnchorNav(e, `/${locale}/`)}
-          className="hover:text-[#E63946] transition-colors"
+          className="shrink-0 hover:text-[#E63946] transition-colors"
         >
           Home
         </a>
@@ -258,7 +279,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
         <a
           href={categoryPath}
           onClick={(e) => handleAnchorNav(e, categoryPath)}
-          className="hover:text-[#E63946] transition-colors"
+          className="hover:text-[#E63946] transition-colors truncate"
         >
           {categoryLabel}
         </a>
@@ -268,27 +289,107 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             <a
               href={subcategoryPath}
               onClick={(e) => handleAnchorNav(e, subcategoryPath)}
-              className="hover:text-[#E63946] transition-colors"
+              className="hover:text-[#E63946] transition-colors truncate"
             >
               {subcategory}
             </a>
           </>
         )}
-        <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+        <ChevronRight className="hidden md:inline-block w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
         <span
           aria-current="page"
-          className="text-[#0F1E36] dark:text-slate-100 font-bold truncate max-w-[260px] sm:max-w-md"
+          className="hidden md:inline text-[#0F1E36] dark:text-slate-100 font-bold truncate max-w-md"
         >
           {title}
         </span>
       </nav>
 
       {/* Main 2-Column Coloring Sheet Showcase & Action Module */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start print:block">
+      <section className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-2 sm:gap-6 lg:gap-x-8 lg:gap-y-0 items-start print:block">
+        {/* Title, Compact Metadata & Mobile/Tablet Paper Size (above the fold on mobile, seamless card top on lg+ desktop) */}
+        <div className="no-print lg:col-start-8 lg:col-span-5 lg:row-start-1 self-start lg:bg-white lg:dark:bg-slate-900 lg:rounded-t-2xl lg:border lg:border-b-0 lg:border-[#E2E8F0] lg:dark:border-slate-800 lg:px-6 lg:pt-6 lg:pb-2.5">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-snug sm:leading-tight">
+            {title}
+          </h1>
+
+          {/* Compact Difficulty & Age Line directly below H1 */}
+          <div className="mt-0.5 sm:mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400">
+            <span>{difficultyLabel}</span>
+            <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">
+              ·
+            </span>
+            <span>{sheet.ageRange}</span>
+          </div>
+
+          {/* Mobile/Tablet Paper Size Selector above the fold near title (desktop uses global Header toggle) */}
+          <div className="mt-1.5 sm:mt-2.5 flex lg:hidden items-center justify-between gap-2 py-1.5 sm:py-2 border-y border-[#E2E8F0] dark:border-slate-800">
+            <span className="text-xs font-bold text-[#475569] dark:text-slate-300">
+              {t.pack.paperFormat}
+            </span>
+            <div className="flex items-center rounded-lg bg-white dark:bg-slate-800 p-0.5 sm:p-1 border border-[#E2E8F0] dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => onChangePaperSize('letter')}
+                className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                  paperSize === 'letter'
+                    ? 'bg-[#0F1E36] text-white'
+                    : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
+                }`}
+              >
+                {t.pack.usLetter}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangePaperSize('a4')}
+                className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                  paperSize === 'a4'
+                    ? 'bg-[#0F1E36] text-white'
+                    : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
+                }`}
+              >
+                A4
+              </button>
+            </div>
+          </div>
+        </div>
+
         {/* Left Column (7 cols): Large High-Contrast Printable Coloring Sheet Frame */}
-        <div className="lg:col-span-7 print-sheet-frame">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-2.5 sm:p-3.5 paper-card-shadow print:border-0 print:shadow-none print:p-0 print:bg-white print:rounded-none">
-            <div className="relative w-full aspect-[4/5] bg-white rounded-xl border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 sm:p-2.5 flex items-center justify-center overflow-hidden print:border-0 print:rounded-none print:p-0 print:aspect-auto print:h-auto">
+        <div className="lg:col-start-1 lg:col-span-7 lg:row-start-1 lg:row-span-2 print-sheet-frame">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-1.5 sm:p-3.5 paper-card-shadow print:border-0 print:shadow-none print:p-0 print:bg-white print:rounded-none">
+            <div className="relative w-full aspect-[4/5] max-h-[52vh] sm:max-h-[58vh] md:max-h-none bg-white rounded-xl border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1 sm:p-2.5 flex items-center justify-center overflow-hidden print:border-0 print:rounded-none print:p-0 print:aspect-auto print:h-auto print:max-h-none">
+              {/* Mobile Top-Right Compact Print Set Pill ("+ Set" / "✓ Added", >= 44px touch target) */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePrintSet(sheet);
+                }}
+                title={inPrintSet ? t.card.inPrintSet : t.card.addToPrintSet}
+                aria-label={inPrintSet ? t.card.inPrintSet : t.card.addToPrintSet}
+                aria-pressed={inPrintSet}
+                className="no-print md:hidden absolute top-1 right-1 z-20 min-h-[44px] px-1 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946] rounded-full"
+              >
+                <span
+                  className={`h-8 px-3 rounded-full inline-flex items-center gap-1 text-xs font-extrabold transition-colors shadow-sm whitespace-nowrap ${
+                    inPrintSet
+                      ? 'bg-[#2A9D8F] text-white hover:bg-[#21867A]'
+                      : 'bg-[#E63946] text-white hover:bg-[#D62839]'
+                  }`}
+                >
+                  {inPrintSet ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.75} />
+                      <span>Added</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.75} />
+                      <span>Set</span>
+                    </>
+                  )}
+                </span>
+              </button>
+
               {(!previewSrc || !imgLoaded) && (
                 <div
                   aria-hidden="true"
@@ -296,24 +397,37 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 />
               )}
               {previewSrc ? (
-                <img
-                  ref={previewImgRef}
-                  src={previewSrc}
-                  alt={`${title} – Free Printable Coloring Page`}
-                  fetchPriority="high"
-                  referrerPolicy="no-referrer"
-                  onLoad={() => setImgLoaded(true)}
-                  onError={(e) => {
-                    const img = e.currentTarget;
-                    if (!sheet.sourcePdfUrl && img.src !== fallbackArtUri) {
-                      img.src = fallbackArtUri;
-                    }
-                    setImgLoaded(true);
-                  }}
-                  className={`print-sheet-image relative w-full h-full object-contain contrast-[1.12] transition-opacity duration-200 ${
-                    imgLoaded ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label={`Zoom ${title} full-screen preview`}
+                  className="group relative w-full h-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2A9D8F] rounded-lg print:block print:h-auto print:rounded-none"
+                >
+                  <img
+                    ref={previewImgRef}
+                    src={previewSrc}
+                    alt={`${title} – Free Printable Coloring Page`}
+                    fetchPriority="high"
+                    referrerPolicy="no-referrer"
+                    onLoad={() => setImgLoaded(true)}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (!sheet.sourcePdfUrl && img.src !== fallbackArtUri) {
+                        img.src = fallbackArtUri;
+                      }
+                      setImgLoaded(true);
+                    }}
+                    className={`print-sheet-image relative w-full h-full object-contain contrast-[1.12] transition-opacity duration-200 ${
+                      imgLoaded ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="no-print pointer-events-none absolute bottom-1.5 right-1.5 w-8 h-8 rounded-full bg-[#0F1E36]/70 text-white flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity shadow-sm"
+                  >
+                    <ZoomIn className="w-4 h-4" />
+                  </span>
+                </button>
               ) : (
                 <div className="relative z-10 flex flex-col items-center gap-2 text-xs font-semibold text-[#64748B]">
                   <Loader2 className="w-5 h-5 animate-spin text-[#2A9D8F]" />
@@ -326,7 +440,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               clorzilla.com · Free Printable
             </div>
 
-            <div className="no-print mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
+            <div className="no-print mt-2 sm:mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
               <span>
                 Free PDF • 300 DPI • {paperSize === 'letter' ? 'US Letter (8.5×11 in)' : 'A4 (210×297 mm)'}
               </span>
@@ -364,73 +478,15 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Right Column (5 cols): Title, Actions, Specs Box & Beside-Preview Ad Slot */}
-        <div className="no-print lg:col-span-5 space-y-5">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-6 paper-card-shadow space-y-5">
-            {/* Unboxed Clean Metadata Line */}
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#2A9D8F] dark:text-[#6FD8C8]">
-                <span>{categoryLabel}</span>
-                {subcategory && (
-                  <>
-                    <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">
-                      ·
-                    </span>
-                    <span>{subcategory}</span>
-                  </>
-                )}
-                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">
-                  ·
-                </span>
-                <span className="text-[#64748B] dark:text-slate-400">{difficultyLabel}</span>
-                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">
-                  ·
-                </span>
-                <span className="text-[#64748B] dark:text-slate-400">{sheet.ageRange}</span>
-              </div>
+        {/* Right Column (5 cols): Description, Desktop/Tablet Actions, Specs Box & Beside-Preview Ad Slot */}
+        <div className="no-print lg:col-start-8 lg:col-span-5 lg:row-start-2 self-start space-y-5">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl lg:rounded-t-none border lg:border-t-0 border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-6 lg:pt-0 space-y-5">
+            <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+              {description}
+            </p>
 
-              <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-tight">
-                {title}
-              </h1>
-
-              <p className="mt-2.5 text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
-                {description}
-              </p>
-            </div>
-
-            {/* Mobile/Tablet Paper Size Selector (desktop uses global Header toggle) */}
-            <div className="flex lg:hidden items-center justify-between gap-3 py-3 border-y border-[#E2E8F0] dark:border-slate-800">
-              <span className="text-xs font-bold text-[#475569] dark:text-slate-300">
-                {t.pack.paperFormat}
-              </span>
-              <div className="flex items-center rounded-lg bg-[#FAF8F5] dark:bg-slate-800 p-1 border border-[#E2E8F0] dark:border-slate-700">
-                <button
-                  type="button"
-                  onClick={() => onChangePaperSize('letter')}
-                  className={`px-3 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
-                    paperSize === 'letter'
-                      ? 'bg-[#0F1E36] text-white'
-                      : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
-                  }`}
-                >
-                  {t.pack.usLetter}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangePaperSize('a4')}
-                  className={`px-3 py-1 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
-                    paperSize === 'a4'
-                      ? 'bg-[#0F1E36] text-white'
-                      : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
-                  }`}
-                >
-                  A4
-                </button>
-              </div>
-            </div>
-
-            {/* Primary Action Buttons */}
-            <div className="space-y-2.5">
+            {/* Primary Action Buttons (Tablet/Desktop only — mobile uses fixed sticky bottom action bar) */}
+            <div className="hidden md:block space-y-2.5">
               <button
                 type="button"
                 disabled={downloadingPdf}
@@ -672,47 +728,11 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
         </div>
 
         <aside
-          aria-label="Quick coloring and printing tips"
-          className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-slate-800 pt-6 lg:pt-0 lg:pl-8 space-y-5"
+          aria-label="Helpful coloring guide"
+          className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#E2E8F0] dark:border-slate-800 pt-6 lg:pt-0 lg:pl-8"
         >
-          <div>
-            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
-              Recommended Age &amp; Skill Fit
-            </h3>
-            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
-              {editorial.ageSummary}
-            </p>
-          </div>
-
-          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
-            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
-              Recommended Supplies &amp; Paper
-            </h3>
-            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
-              {editorial.suppliesNote}
-            </p>
-          </div>
-
-          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
-            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
-              Color Palette Ideas
-            </h3>
-            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
-              {editorial.paletteTip}
-            </p>
-          </div>
-
-          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
-            <h3 className="text-xs font-extrabold text-[#0F1E36] dark:text-white tracking-wide">
-              A4 &amp; US Letter Print Tips
-            </h3>
-            <p className="mt-1.5 text-xs sm:text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed">
-              {editorial.printTip}
-            </p>
-          </div>
-
           {/* Contextual Guide Link */}
-          <div className="pt-4 border-t border-[#E2E8F0]/80 dark:border-slate-800">
+          <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
               <BookOpen className="w-3.5 h-3.5" />
               <span>Helpful Clorzilla Guide</span>
@@ -774,6 +794,98 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             ))}
           </div>
         </section>
+      )}
+
+      {/* Mobile-Only Fixed Bottom Action Bar (< 768px) */}
+      <div
+        role="region"
+        aria-label="Quick actions"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="max-w-[540px] mx-auto flex flex-col gap-2">
+          {/* Top Row: Full-width Primary Download Free PDF */}
+          <button
+            type="button"
+            disabled={downloadingPdf}
+            onClick={handleDownloadFreePdf}
+            className="w-full h-11 px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+          >
+            {downloadingPdf ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Preparing PDF...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Download Free PDF</span>
+              </>
+            )}
+          </button>
+
+          {/* Bottom Row: Clean 50/50 split of Print and Color Online */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handlePrintDirectly}
+              className="h-11 px-3 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
+              <span>Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onColorOnline(sheet)}
+              className="h-11 px-3 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Paintbrush className="w-4 h-4 shrink-0" />
+              <span>Color Online</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Full-Screen Preview Lightbox Modal */}
+      {lightboxOpen && previewSrc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${title} full-screen preview`}
+          onClick={() => setLightboxOpen(false)}
+          className="no-print fixed inset-0 z-50 bg-[#0B1320]/92 backdrop-blur-sm flex flex-col items-center justify-center p-3 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl flex items-center justify-between gap-3 mb-2.5 sm:mb-3"
+          >
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-extrabold text-white truncate">
+                {title}
+              </div>
+              <div className="text-xs text-slate-300">
+                300 DPI Printable · {paperSize === 'letter' ? 'US Letter' : 'A4'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close full-screen preview"
+              className="w-11 h-11 shrink-0 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="relative w-full max-w-4xl flex-1 min-h-0 flex items-center justify-center">
+            <img
+              src={previewSrc}
+              alt={`${title} – Full-Screen Printable Coloring Page`}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-full max-w-full object-contain rounded-xl bg-white p-2 sm:p-4 shadow-2xl contrast-[1.12]"
+            />
+          </div>
+        </div>
       )}
     </main>
   );

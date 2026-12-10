@@ -1263,12 +1263,19 @@ export default function App() {
   }
 
   const isHomeView = route.view === 'home' || (route.view === 'pack' && !activePack);
+  const isSheetDetailView = route.view === 'sheet' && Boolean(activeSheet);
+
+  const rootBottomPadding = isSheetDetailView
+    ? printSetSheets.length > 0
+      ? 'pb-56 md:pb-28'
+      : 'pb-36 md:pb-0'
+    : printSetSheets.length > 0
+      ? 'pb-24 sm:pb-28'
+      : '';
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100 ${
-        printSetSheets.length > 0 ? 'pb-24 sm:pb-28' : ''
-      }`}
+      className={`min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100 ${rootBottomPadding}`}
     >
       <Header
         locale={locale}
@@ -1920,7 +1927,13 @@ export default function App() {
       />
 
       {/* Unified Bottom-Anchored Overlay Stack (Print Set Bar + Cookie Banner, zero collisions) */}
-      <div className="no-print fixed inset-x-0 bottom-0 z-30 pointer-events-none flex flex-col items-center gap-2.5 px-3 sm:px-6 pb-3 sm:pb-5">
+      <div
+        className={`no-print fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-2.5 px-3 sm:px-6 ${
+          isSheetDetailView
+            ? 'bottom-[calc(118px+env(safe-area-inset-bottom))] md:bottom-0 pb-2.5 md:pb-5'
+            : 'bottom-0 pb-3 sm:pb-5'
+        }`}
+      >
         <FloatingPrintSetBar
           sheets={printSetSheets}
           locale={locale}
