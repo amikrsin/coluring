@@ -157,7 +157,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     Boolean(pdfHref) &&
     (pdfHref.startsWith('https://') ||
       pdfHref.startsWith('http://') ||
-      (pdfHref.startsWith('/') && !pdfHref.startsWith('/cdn/pdfs/')));
+      (pdfHref.startsWith('/') && !pdfHref.startsWith('//') && !pdfHref.startsWith('/cdn/pdfs/')));
 
   const handleDownloadFreePdf = async () => {
     const fileName = `clorzilla-${sheet.id}-${paperSize}.pdf`;

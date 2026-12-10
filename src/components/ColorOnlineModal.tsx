@@ -3253,18 +3253,19 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         onPointerCancelCapture={handleStagePointerUp}
         className="flex-1 relative min-h-0 min-w-0 overflow-hidden bg-[#ECE8E1] dark:bg-[#0B1320] flex items-center justify-center select-none touch-none"
       >
-        {/* Photoshop-Style Floating Left Toggle Tool Rail */}
+        {/* Responsive Floating Toolbox: Horizontal Fixed Bottom Dock on Mobile (< md), Vertical Left Rail on Desktop (md+) */}
         <div
           data-studio-ui="true"
-          className="absolute left-1.5 sm:left-3.5 top-1/2 -translate-y-1/2 z-30 flex items-start gap-1.5 sm:gap-2 pointer-events-none max-h-[calc(100%-16px)]"
+          className="no-print absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 md:bottom-auto md:left-3.5 md:top-1/2 md:translate-x-0 md:-translate-y-1/2 z-30 flex flex-col-reverse md:flex-row items-center md:items-start gap-2 pointer-events-none max-w-[calc(100vw-16px)] md:max-w-none md:max-h-[calc(100%-16px)]"
         >
-          {!railExpanded ? (
+          {/* Desktop-only collapsed reopen pill */}
+          {!railExpanded && (
             <button
               type="button"
               onClick={() => setRailExpanded(true)}
               aria-label="Open tool box"
               title="Open tool box"
-              className="pointer-events-auto min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-2xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-2xl flex flex-col items-center justify-center gap-1 hover:bg-[#192D4E] transition-colors cursor-pointer"
+              className="hidden md:flex pointer-events-auto min-w-[46px] min-h-[46px] px-2.5 py-2 rounded-2xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-2xl flex-col items-center justify-center gap-1 hover:bg-[#192D4E] transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4 text-[#FFB703]" />
               {color === 'transparent' ? (
@@ -3278,201 +3279,265 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                 />
               )}
             </button>
-          ) : (
-            <nav
-              aria-label="Studio tools"
-              className="pointer-events-auto bg-[#0F1E36]/95 text-white border border-white/15 rounded-2xl shadow-2xl p-1 sm:p-1.5 flex flex-col items-center gap-0.5 sm:gap-1 max-h-[calc(100dvh-116px)] overflow-y-auto backdrop-blur-md"
-            >
-              {/* Collapse Rail Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  setRailExpanded(false);
-                }}
-                aria-label="Hide tool box"
-                title="Hide tool box"
-                className="w-9 h-6 sm:w-11 sm:h-7 rounded-lg sm:rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
-
-              <div className="w-6 sm:w-7 h-px bg-white/10 my-0.5" />
-
-              {/* 0. Primary Select / Move (Pointer) Tool — Always Visible (Shortcut: V) */}
-              <button
-                type="button"
-                onClick={() => {
-                  selectTool('select');
-                  setOpenFlyout(null);
-                }}
-                aria-label="Select / Move (V)"
-                aria-pressed={tool === 'select'}
-                title="Select / Move (V)"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  tool === 'select'
-                    ? 'bg-[#2A9D8F] text-white shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                <MousePointer2 className="w-4 h-4 sm:w-5 sm:h-5" />
-                {vectorObjects.length > 0 && (
-                  <span
-                    className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold tabular-nums flex items-center justify-center ${
-                      tool === 'select'
-                        ? 'bg-white text-[#0F1E36]'
-                        : 'bg-[#2A9D8F] text-white'
-                    }`}
-                  >
-                    {vectorObjects.length}
-                  </span>
-                )}
-              </button>
-
-              {/* 1. Coloring & Tracing Group Toggle (Fill, Brush, Track, Eraser) */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isColoringGroupActive) {
-                    selectTool(lastColoringTool);
-                    setOpenFlyout('coloring');
-                  } else {
-                    toggleFlyout('coloring');
-                  }
-                }}
-                aria-label="Coloring & tracing tools"
-                aria-expanded={openFlyout === 'coloring'}
-                title="Coloring & Tracing (Fill, Brush, Track, Eraser)"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'coloring' || isColoringGroupActive
-                    ? 'bg-[#E63946] text-white shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                <ActiveColoringIcon className="w-4 h-4 sm:w-5 sm:h-5" />
-                <CornerFlyoutMark active={openFlyout === 'coloring' || isColoringGroupActive} />
-              </button>
-
-              {/* 2. Shapes & Worksheet Toolkit Toggle (Complete MS Paint Shapes, Trim, Text, Stamps) */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedIdsRef.current.length > 0 && tool === 'select') {
-                    toggleFlyout('lines');
-                  } else if (!isLineGroupActive) {
-                    selectTool(lastLineTool);
-                    setOpenFlyout('lines');
-                  } else {
-                    toggleFlyout('lines');
-                  }
-                }}
-                aria-label="Shapes & worksheet tools"
-                aria-expanded={openFlyout === 'lines'}
-                title="Shapes & Worksheet Tools (Lines, Curves, Polygons, Arrows, Stars, Callouts, Text & Stamps)"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'lines' || isLineGroupActive
-                    ? 'bg-[#2A9D8F] text-white shadow-sm'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                {renderActiveLineIcon('w-4 h-4 sm:w-5 sm:h-5')}
-                <CornerFlyoutMark active={openFlyout === 'lines' || isLineGroupActive} />
-              </button>
-
-              {/* 3. Photoshop Foreground Color Swatch Toggle */}
-              <button
-                type="button"
-                onClick={() => toggleFlyout('color')}
-                aria-label="Color palette"
-                aria-expanded={openFlyout === 'color'}
-                title="Colors & Custom Picker"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'color'
-                    ? 'bg-white/20 ring-2 ring-[#FFB703]'
-                    : 'hover:bg-white/10'
-                }`}
-              >
-                {color === 'transparent' ? (
-                  <span
-                    title="No Fill (Transparent)"
-                    className="relative w-5 h-5 sm:w-7 sm:h-7 rounded-md sm:rounded-lg border-2 border-white bg-white shadow-inner block overflow-hidden"
-                  >
-                    <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
-                  </span>
-                ) : (
-                  <span
-                    className="w-5 h-5 sm:w-7 sm:h-7 rounded-md sm:rounded-lg border-2 border-white shadow-inner block"
-                    style={{ backgroundColor: color }}
-                  />
-                )}
-                <CornerFlyoutMark active={openFlyout === 'color'} />
-              </button>
-
-              {/* 4. Size, Style & Outline Protection Toggle */}
-              <button
-                type="button"
-                onClick={() => toggleFlyout('settings')}
-                aria-label="Tool size & outline settings"
-                aria-expanded={openFlyout === 'settings'}
-                title="Size, Tolerance & Outline Protection"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'settings'
-                    ? 'bg-white/20 text-[#FFB703]'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                <SlidersHorizontal className="w-4 h-4 sm:w-5 sm:h-5" />
-                <CornerFlyoutMark active={openFlyout === 'settings'} />
-              </button>
-
-              {/* 5. Zoom & Pan Navigation Toggle */}
-              <button
-                type="button"
-                onClick={() => toggleFlyout('view')}
-                aria-label="Zoom and pan controls"
-                aria-expanded={openFlyout === 'view'}
-                title={`Zoom & Pan (${zoom}%)`}
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'view' || tool === 'pan'
-                    ? 'bg-[#FFB703] text-[#0F1E36]'
-                    : 'text-slate-200 hover:bg-white/10'
-                }`}
-              >
-                {tool === 'pan' ? (
-                  <Hand className="w-4 h-4 sm:w-5 sm:h-5" />
-                ) : (
-                  <ZoomIn className="w-4 h-4 sm:w-5 sm:h-5" />
-                )}
-                <CornerFlyoutMark active={openFlyout === 'view' || tool === 'pan'} />
-              </button>
-
-              <div className="w-6 sm:w-7 h-px bg-white/10 my-0.5" />
-
-              {/* 6. Page & Export Actions Toggle (especially helpful on mobile & tablet) */}
-              <button
-                type="button"
-                onClick={() => toggleFlyout('file')}
-                aria-label="Page actions and export"
-                aria-expanded={openFlyout === 'file'}
-                title="Open PDF/Image, Reset, Print & Download"
-                className={`relative w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  openFlyout === 'file'
-                    ? 'bg-white/20 text-white'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <MoreHorizontal className="w-4 h-4 sm:w-5 sm:h-5" />
-                <CornerFlyoutMark active={openFlyout === 'file'} />
-              </button>
-            </nav>
           )}
 
-          {/* Contextual Photoshop-Style Nested Flyout Toggle Box */}
-          {railExpanded && openFlyout && (
+          <nav
+            aria-label="Studio tools"
+            className={`pointer-events-auto bg-[#0F1E36]/95 text-white border border-white/15 rounded-2xl shadow-2xl p-1 md:p-1.5 flex-row md:flex-col items-center gap-0.5 md:gap-1 max-w-full overflow-x-auto md:overflow-x-visible md:max-h-[calc(100dvh-116px)] md:overflow-y-auto [scrollbar-width:none] touch-pan-x md:touch-pan-y backdrop-blur-md ${
+              railExpanded ? 'flex' : 'flex md:hidden'
+            }`}
+          >
+            {/* Collapse Rail Button (Desktop only) */}
+            <button
+              type="button"
+              onClick={() => {
+                setOpenFlyout(null);
+                setRailExpanded(false);
+              }}
+              aria-label="Hide tool box"
+              title="Hide tool box"
+              className="hidden md:flex w-11 h-7 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+
+            <div className="hidden md:block w-7 h-px bg-white/10 my-0.5" />
+
+            {/* 0. Primary Select / Move (Pointer) Tool — Always Visible (Shortcut: V) */}
+            <button
+              type="button"
+              onClick={() => {
+                selectTool('select');
+                setOpenFlyout(null);
+              }}
+              aria-label="Select / Move (V)"
+              aria-pressed={tool === 'select'}
+              title="Select / Move (V)"
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                tool === 'select'
+                  ? 'bg-[#2A9D8F] text-white shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              <MousePointer2 className="w-5 h-5" />
+              {vectorObjects.length > 0 && (
+                <span
+                  className={`absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold tabular-nums flex items-center justify-center ${
+                    tool === 'select'
+                      ? 'bg-white text-[#0F1E36]'
+                      : 'bg-[#2A9D8F] text-white'
+                  }`}
+                >
+                  {vectorObjects.length}
+                </span>
+              )}
+            </button>
+
+            {/* 1a. Mobile Direct Fill Tool Button (< md) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (tool === 'bucket') {
+                  toggleFlyout('coloring');
+                } else {
+                  selectTool('bucket');
+                  setOpenFlyout(null);
+                }
+              }}
+              aria-label={t.canvas.bucket}
+              aria-pressed={tool === 'bucket'}
+              title={`${t.canvas.bucket} (Tap again for fill options)`}
+              className={`md:hidden relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                tool === 'bucket'
+                  ? 'bg-[#E63946] text-white shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              <PaintBucket className="w-5 h-5" />
+              <CornerFlyoutMark active={tool === 'bucket'} />
+            </button>
+
+            {/* 1b. Mobile Direct Brush / Eraser / Track Tool Button (< md) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (tool === 'brush' || tool === 'highlighter' || tool === 'eraser') {
+                  toggleFlyout('coloring');
+                } else {
+                  selectTool('brush');
+                  setOpenFlyout(null);
+                }
+              }}
+              aria-label={t.canvas.brush}
+              aria-pressed={tool === 'brush' || tool === 'highlighter' || tool === 'eraser'}
+              title={`${t.canvas.brush} (Tap again for brush, eraser & textures)`}
+              className={`md:hidden relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                tool === 'brush' ||
+                tool === 'highlighter' ||
+                tool === 'eraser'
+                  ? 'bg-[#E63946] text-white shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              {tool === 'eraser' ? (
+                <Eraser className="w-5 h-5" />
+              ) : tool === 'highlighter' ? (
+                <Highlighter className="w-5 h-5" />
+              ) : (
+                <Brush className="w-5 h-5" />
+              )}
+              <CornerFlyoutMark
+                active={
+                  tool === 'brush' ||
+                  tool === 'highlighter' ||
+                  tool === 'eraser'
+                }
+              />
+            </button>
+
+            {/* 1. Desktop Coloring & Tracing Group Toggle (md+) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (!isColoringGroupActive) {
+                  selectTool(lastColoringTool);
+                  setOpenFlyout('coloring');
+                } else {
+                  toggleFlyout('coloring');
+                }
+              }}
+              aria-label="Coloring & tracing tools"
+              aria-expanded={openFlyout === 'coloring'}
+              title="Coloring & Tracing (Fill, Brush, Track, Eraser)"
+              className={`hidden md:flex relative w-11 h-11 shrink-0 rounded-xl items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'coloring' || isColoringGroupActive
+                  ? 'bg-[#E63946] text-white shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              <ActiveColoringIcon className="w-5 h-5" />
+              <CornerFlyoutMark active={openFlyout === 'coloring' || isColoringGroupActive} />
+            </button>
+
+            {/* 2. Shapes & Worksheet Toolkit Toggle (Complete MS Paint Shapes, Trim, Text, Stamps) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedIdsRef.current.length > 0 && tool === 'select') {
+                  toggleFlyout('lines');
+                } else if (!isLineGroupActive) {
+                  selectTool(lastLineTool);
+                  setOpenFlyout('lines');
+                } else {
+                  toggleFlyout('lines');
+                }
+              }}
+              aria-label="Shapes & worksheet tools"
+              aria-expanded={openFlyout === 'lines'}
+              title="Shapes & Worksheet Tools (Lines, Curves, Polygons, Arrows, Stars, Callouts, Text & Stamps)"
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'lines' || isLineGroupActive
+                  ? 'bg-[#2A9D8F] text-white shadow-sm'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              {renderActiveLineIcon('w-5 h-5')}
+              <CornerFlyoutMark active={openFlyout === 'lines' || isLineGroupActive} />
+            </button>
+
+            {/* 3. Foreground Color Swatch Toggle */}
+            <button
+              type="button"
+              onClick={() => toggleFlyout('color')}
+              aria-label="Color palette"
+              aria-expanded={openFlyout === 'color'}
+              title="Colors & Custom Picker"
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'color'
+                  ? 'bg-white/20 ring-2 ring-[#FFB703]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
+              {color === 'transparent' ? (
+                <span
+                  title="No Fill (Transparent)"
+                  className="relative w-6 h-6 md:w-7 md:h-7 rounded-lg border-2 border-white bg-white shadow-inner block overflow-hidden"
+                >
+                  <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
+                </span>
+              ) : (
+                <span
+                  className="w-6 h-6 md:w-7 md:h-7 rounded-lg border-2 border-white shadow-inner block"
+                  style={{ backgroundColor: color }}
+                />
+              )}
+              <CornerFlyoutMark active={openFlyout === 'color'} />
+            </button>
+
+            {/* 4. Size, Style & Outline Protection Toggle */}
+            <button
+              type="button"
+              onClick={() => toggleFlyout('settings')}
+              aria-label="Tool size & outline settings"
+              aria-expanded={openFlyout === 'settings'}
+              title="Size, Tolerance & Outline Protection"
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'settings'
+                  ? 'bg-white/20 text-[#FFB703]'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              <SlidersHorizontal className="w-5 h-5" />
+              <CornerFlyoutMark active={openFlyout === 'settings'} />
+            </button>
+
+            {/* 5. Zoom & Pan Navigation Toggle */}
+            <button
+              type="button"
+              onClick={() => toggleFlyout('view')}
+              aria-label="Zoom and pan controls"
+              aria-expanded={openFlyout === 'view'}
+              title={`Zoom & Pan (${zoom}%)`}
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'view' || tool === 'pan'
+                  ? 'bg-[#FFB703] text-[#0F1E36]'
+                  : 'text-slate-200 hover:bg-white/10'
+              }`}
+            >
+              {tool === 'pan' ? (
+                <Hand className="w-5 h-5" />
+              ) : (
+                <ZoomIn className="w-5 h-5" />
+              )}
+              <CornerFlyoutMark active={openFlyout === 'view' || tool === 'pan'} />
+            </button>
+
+            <div className="hidden md:block w-7 h-px bg-white/10 my-0.5" />
+
+            {/* 6. Page & Export Actions Toggle (More) */}
+            <button
+              type="button"
+              onClick={() => toggleFlyout('file')}
+              aria-label="Page actions and export"
+              aria-expanded={openFlyout === 'file'}
+              title="Open PDF/Image, Reset, Print & Download"
+              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                openFlyout === 'file'
+                  ? 'bg-white/20 text-white'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+              <CornerFlyoutMark active={openFlyout === 'file'} />
+            </button>
+          </nav>
+
+          {/* Contextual Nested Flyout Popover (opens above bottom dock on mobile, beside left rail on desktop) */}
+          {openFlyout && (
             <div
               role="region"
               aria-label="Tool options panel"
-              className="pointer-events-auto w-[min(272px,calc(100vw-60px))] sm:w-[292px] max-w-[calc(100vw-60px)] sm:max-w-[calc(100vw-80px)] max-h-[calc(100dvh-124px)] overflow-y-auto rounded-2xl bg-white/98 dark:bg-[#111C2D]/98 text-[#0F1E36] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 shadow-2xl p-3 sm:p-3.5 backdrop-blur-md"
+              className="pointer-events-auto touch-pan-y w-[min(340px,calc(100vw-20px))] md:w-[292px] max-w-[calc(100vw-20px)] md:max-w-[calc(100vw-88px)] max-h-[min(56dvh,calc(100dvh-168px))] md:max-h-[calc(100dvh-124px)] overflow-y-auto rounded-2xl bg-white/98 dark:bg-[#111C2D]/98 text-[#0F1E36] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 shadow-2xl p-3 sm:p-3.5 backdrop-blur-md"
             >
               {/* Flyout 1: Coloring & Tracing Tools */}
               {openFlyout === 'coloring' && (
@@ -4538,12 +4603,12 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         )}
 
         {/* Compact Floating Top-Center Bar for Select / Multi-Select & Interactive Curve/Polygon Drafts */}
-        {/* Full-Stage Canvas Wrapper (automatically padded clear of left rail) */}
+        {/* Full-Stage Canvas Wrapper (full-width centered above bottom dock on mobile; padded clear of left rail on md+) */}
         <div
-          className={`w-full h-full min-w-0 min-h-0 flex items-center justify-center ${
+          className={`w-full h-full min-w-0 min-h-0 flex items-center justify-center px-2.5 pt-2 pb-[calc(76px+env(safe-area-inset-bottom))] ${
             railExpanded
-              ? 'pl-[52px] pr-2 py-2 sm:pl-[74px] sm:pr-5 sm:py-4'
-              : 'p-2 sm:p-4'
+              ? 'md:pl-[74px] md:pr-5 md:py-4'
+              : 'md:p-4'
           }`}
         >
           <div
@@ -4570,8 +4635,8 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
               onDoubleClick={handleCanvasDoubleClick}
               className={`block ${
                 hasContextSubBar
-                  ? 'max-h-[calc(100dvh-114px)] sm:max-h-[calc(100dvh-136px)]'
-                  : 'max-h-[calc(100dvh-72px)] sm:max-h-[calc(100dvh-94px)]'
+                  ? 'max-h-[calc(100dvh-176px-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-136px)]'
+                  : 'max-h-[calc(100dvh-136px-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-94px)]'
               } max-w-full w-auto h-auto bg-white rounded-xl shadow-2xl border-2 border-[#CBD5E1] ${cursorClass}`}
             />
 
@@ -4732,7 +4797,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             aria-live="polite"
             data-studio-ui="true"
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-xl backdrop-blur-md text-xs font-bold whitespace-nowrap max-w-[calc(100%-32px)]"
+            className="absolute bottom-[calc(76px+env(safe-area-inset-bottom))] md:bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-xl backdrop-blur-md text-xs font-bold whitespace-nowrap max-w-[calc(100%-32px)]"
           >
             {lockNotice.kind === 'info' ? (
               <Info className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
@@ -4763,7 +4828,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           </div>
         )}
 
-        {/* Quiet Floating Bottom-Right Active Tool & Zoom Indicator (click to fit 100%) */}
+        {/* Quiet Floating Active Tool & Zoom Indicator (sits cleanly above mobile bottom dock, bottom-right on desktop) */}
         <button
           type="button"
           data-studio-ui="true"
@@ -4772,7 +4837,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             setPan({ x: 0, y: 0 });
           }}
           title="Reset zoom to fit screen"
-          className="absolute bottom-3 right-3 z-20 px-2.5 py-1.5 rounded-xl bg-[#0F1E36]/85 text-white text-[11px] font-bold tabular-nums backdrop-blur-md border border-white/10 hover:bg-[#0F1E36] transition-colors cursor-pointer flex items-center gap-1.5"
+          className="no-print absolute bottom-[calc(72px+env(safe-area-inset-bottom))] right-2.5 md:bottom-3 md:right-3 z-20 px-2 py-1 md:px-2.5 md:py-1.5 rounded-xl bg-[#0F1E36]/85 text-white text-[10px] md:text-[11px] font-bold tabular-nums backdrop-blur-md border border-white/10 hover:bg-[#0F1E36] transition-colors cursor-pointer flex items-center gap-1.5"
         >
           <span>{activeToolLabel}</span>
           <span aria-hidden="true" className="opacity-50">
