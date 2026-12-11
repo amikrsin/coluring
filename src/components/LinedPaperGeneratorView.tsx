@@ -171,6 +171,8 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient browser download errors
     } finally {
       setDownloadingPdf(false);
     }
@@ -190,6 +192,8 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient canvas export errors
     } finally {
       setDownloadingPng(false);
     }
@@ -200,6 +204,8 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
     setPrinting(true);
     try {
       await printLinedPaper(config);
+    } catch {
+      // Ignore transient print dialog errors
     } finally {
       setPrinting(false);
     }

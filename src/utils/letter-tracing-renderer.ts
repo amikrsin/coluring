@@ -1180,6 +1180,39 @@ export async function generateTracingWorksheetPdfBytes(
 }
 
 /**
+ * Generates a crisp 300 DPI PNG blob of the currently viewed worksheet page.
+ */
+export async function generateTracingPagePngBlob(
+  config: TracingWorksheetConfig,
+  pageIndex: number
+): Promise<Blob> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness rejections
+    }
+  }
+
+  const metrics = getPaperMetrics(config.paperSize, config.orientation);
+  const offscreen = document.createElement('canvas');
+  const longSide300 = Math.max(metrics.widthPx300, metrics.heightPx300);
+  renderTracingPageToCanvas(offscreen, config, pageIndex, longSide300);
+
+  return new Promise((resolve, reject) => {
+    offscreen.toBlob((blob) => {
+      offscreen.width = 0;
+      offscreen.height = 0;
+      if (!blob) {
+        reject(new Error('Failed to encode worksheet PNG image.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/png');
+  });
+}
+
+/**
  * Prints all generated 300 DPI worksheet pages cleanly via a hidden print iframe
  * with exact @page paper format & orientation.
  */

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Image as ImageIcon,
   Loader2,
   Minus,
   PenTool,
@@ -25,6 +26,7 @@ import {
   TracingRowSize,
   TracingWorksheetConfig,
   computeWorksheetPlan,
+  generateTracingPagePngBlob,
   generateTracingWorksheetPdfBytes,
   printTracingWorksheet,
   renderTracingPageToCanvas,
@@ -110,6 +112,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   const [mobileTab, setMobileTab] = useState<MobileSettingsTab>('content');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(true);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingPng, setDownloadingPng] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -199,8 +202,37 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient browser download errors
     } finally {
       setDownloadingPdf(false);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (downloadingPng) return;
+    setDownloadingPng(true);
+    try {
+      const blob = await generateTracingPagePngBlob(config, activePage);
+      const safeSlug = (config.title.trim() || 'letter-tracing-practice')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+      const pageSuffix = plan.totalPages > 1 ? `-page-${activePage + 1}` : '';
+      const fileName = `clorzilla-${safeSlug || 'letter-tracing'}${pageSuffix}.png`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient canvas export errors
+    } finally {
+      setDownloadingPng(false);
     }
   };
 
@@ -209,6 +241,8 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
     setPrinting(true);
     try {
       await printTracingWorksheet(config);
+    } catch {
+      // Ignore transient print dialog errors
     } finally {
       setPrinting(false);
     }
@@ -650,6 +684,25 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
 
         <button
           type="button"
+          disabled={downloadingPng}
+          onClick={handleDownloadPng}
+          className="w-full h-11 px-3 lg:px-4 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-65 text-[#0F1E36] dark:text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          {downloadingPng ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>Saving 300 DPI PNG...</span>
+            </>
+          ) : (
+            <>
+              <ImageIcon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
+              <span>Download Page Image (PNG)</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
           disabled={printing}
           onClick={handlePrint}
           className="w-full h-11 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -948,18 +1001,18 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Export Bar (< 768px) */}
+      {/* Mobile Sticky Bottom Export Bar (< 768px): Download PDF + Download PNG */}
       <div
         role="region"
         aria-label="Worksheet export actions"
         className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-[540px] mx-auto flex items-center gap-2">
+        <div className="max-w-[540px] mx-auto grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
@@ -969,28 +1022,26 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>
-                  Download <span className="hidden min-[360px]:inline">Free </span>PDF
-                </span>
+                <span>Download PDF</span>
               </>
             )}
           </button>
 
           <button
             type="button"
-            disabled={printing}
-            onClick={handlePrint}
-            className="shrink-0 h-11 px-4 sm:px-5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            disabled={downloadingPng}
+            onClick={handleDownloadPng}
+            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
-            {printing ? (
+            {downloadingPng ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-                <span>Printing...</span>
+                <span>Saving PNG...</span>
               </>
             ) : (
               <>
-                <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
-                <span>Print</span>
+                <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
+                <span>Download PNG</span>
               </>
             )}
           </button>

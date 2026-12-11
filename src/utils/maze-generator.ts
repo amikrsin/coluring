@@ -1081,6 +1081,39 @@ export async function generateMazePdfBytes(
 }
 
 /**
+ * Generates a crisp 300 DPI PNG blob of either the Maze Worksheet or Answer Key view.
+ */
+export async function generateMazePngBlob(
+  maze: GeneratedMaze,
+  config: MazeWorksheetConfig,
+  showAnswerKey: boolean
+): Promise<Blob> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness rejections
+    }
+  }
+
+  const metrics = getMazePaperMetrics(config.paperSize);
+  const offscreen = document.createElement('canvas');
+  renderMazePageToCanvas(offscreen, maze, config, showAnswerKey, metrics.heightPx300);
+
+  return new Promise((resolve, reject) => {
+    offscreen.toBlob((blob) => {
+      offscreen.width = 0;
+      offscreen.height = 0;
+      if (!blob) {
+        reject(new Error('Failed to encode maze PNG image.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/png');
+  });
+}
+
+/**
  * Prints the maze worksheet (and optionally Answer Key as Page 2) cleanly via hidden iframe.
  */
 export async function printMazeWorksheet(

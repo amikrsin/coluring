@@ -738,6 +738,39 @@ export async function generateMathPdfBytes(
 }
 
 /**
+ * Generates a crisp 300 DPI PNG blob of either the Math Worksheet or Answer Key view.
+ */
+export async function generateMathPngBlob(
+  problems: MathProblem[],
+  config: MathWorksheetConfig,
+  showAnswerKey: boolean
+): Promise<Blob> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness rejections
+    }
+  }
+
+  const metrics = getMathPaperMetrics(config.paperSize);
+  const offscreen = document.createElement('canvas');
+  renderMathPageToCanvas(offscreen, problems, config, showAnswerKey, metrics.heightPx300);
+
+  return new Promise((resolve, reject) => {
+    offscreen.toBlob((blob) => {
+      offscreen.width = 0;
+      offscreen.height = 0;
+      if (!blob) {
+        reject(new Error('Failed to encode math worksheet PNG image.'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/png');
+  });
+}
+
+/**
  * Prints the math worksheet (and optionally Answer Key as Page 2) cleanly via hidden iframe.
  */
 export async function printMathWorksheet(

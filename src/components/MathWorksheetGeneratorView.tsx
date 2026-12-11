@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   FileText,
+  Image as ImageIcon,
   LayoutGrid,
   Loader2,
   Printer,
@@ -25,6 +26,7 @@ import {
   MathProblemLayout,
   MathWorksheetConfig,
   generateMathPdfBytes,
+  generateMathPngBlob,
   generateMathProblems,
   printMathWorksheet,
   renderMathPageToCanvas,
@@ -94,6 +96,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
   const [previewTab, setPreviewTab] = useState<PreviewTab>('worksheet');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(true);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingPng, setDownloadingPng] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -244,8 +247,38 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient browser download errors
     } finally {
       setDownloadingPdf(false);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (downloadingPng) return;
+    setDownloadingPng(true);
+    try {
+      const showAnswerKey = previewTab === 'answer-key';
+      const blob = await generateMathPngBlob(problems, config, showAnswerKey);
+      const safeSlug = (config.title.trim() || 'math-practice-worksheet')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+      const viewSuffix = showAnswerKey ? 'answer-key' : 'worksheet';
+      const fileName = `clorzilla-${safeSlug || 'math'}-${viewSuffix}.png`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch {
+      // Ignore transient canvas export errors
+    } finally {
+      setDownloadingPng(false);
     }
   };
 
@@ -257,6 +290,8 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
         ? [false, true]
         : [previewTab === 'answer-key'];
       await printMathWorksheet(problems, config, pagesToPrint);
+    } catch {
+      // Ignore transient print dialog errors
     } finally {
       setPrinting(false);
     }
@@ -783,6 +818,25 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
 
                   <button
                     type="button"
+                    disabled={downloadingPng}
+                    onClick={handleDownloadPng}
+                    className="w-full h-11 px-3 lg:px-4 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-65 text-[#0F1E36] dark:text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {downloadingPng ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Saving 300 DPI PNG...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
+                        <span>Download Page Image (PNG)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={printing}
                     onClick={handlePrint}
                     className="w-full h-11 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -883,7 +937,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Action Bar (< 768px): New Sheet + Download Free PDF + Print */}
+      {/* Mobile Sticky Bottom Action Bar (< 768px): New + Download PDF + PNG */}
       <div
         role="region"
         aria-label="Math worksheet export actions"
@@ -892,20 +946,19 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
         <div className="max-w-[540px] mx-auto flex items-center gap-1.5">
           <button
             type="button"
+            aria-label="Generate new math problems"
             onClick={handleGenerateNewProblems}
-            className="shrink-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] active:scale-[0.99] text-white text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+            className="shrink-0 h-11 px-3 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              New<span className="hidden min-[400px]:inline"> Sheet</span>
-            </span>
+            <span>New</span>
           </button>
 
           <button
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
@@ -915,25 +968,24 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>
-                  Download <span className="hidden min-[380px]:inline">Free </span>PDF
-                </span>
+                <span>Download PDF</span>
               </>
             )}
           </button>
 
           <button
             type="button"
-            disabled={printing}
-            onClick={handlePrint}
-            className="shrink-0 h-11 px-3 sm:px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-xs font-extrabold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Download PNG image"
+            disabled={downloadingPng}
+            onClick={handleDownloadPng}
+            className="shrink-0 h-11 px-3 sm:px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
-            {printing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFB703] shrink-0" />
+            {downloadingPng ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
             ) : (
-              <Printer className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
+              <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
             )}
-            <span>Print</span>
+            <span>PNG</span>
           </button>
         </div>
       </div>

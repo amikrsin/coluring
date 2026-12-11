@@ -800,6 +800,8 @@ export async function generateLinedPaperPngBlob(
 
   return new Promise((resolve, reject) => {
     offscreen.toBlob((blob) => {
+      offscreen.width = 0;
+      offscreen.height = 0;
       if (!blob) {
         reject(new Error('Failed to encode lined paper PNG image.'));
         return;
