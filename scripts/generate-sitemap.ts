@@ -110,6 +110,9 @@ function generateSitemap() {
 
   // Interactive worksheet generator tools
   entries.push(buildSingleUrlEntry('/tools/letter-tracing-generator', '0.9', 'weekly'));
+  entries.push(buildSingleUrlEntry('/tools/maze-generator', '0.9', 'weekly'));
+  entries.push(buildSingleUrlEntry('/tools/math-worksheet-generator', '0.9', 'weekly'));
+  entries.push(buildSingleUrlEntry('/tools/lined-paper-generator', '0.9', 'weekly'));
 
   // Editorial Blog / Guides hub + published articles (/guides & /guides/:slug)
   entries.push(buildSingleUrlEntry('/guides', '0.85', 'weekly'));

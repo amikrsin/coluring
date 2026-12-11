@@ -37,6 +37,8 @@ run_worker_first = [
   "/contact",
   "/guides",
   "/guides/*",
+  "/tools",
+  "/tools/*",
   "/admin",
   "/admin/*"
 ]

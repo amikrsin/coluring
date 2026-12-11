@@ -1383,6 +1383,9 @@ export async function handleEdgeRequest(
         const headers = new Headers(assetResponse.headers);
         headers.delete('content-length');
         headers.set('content-type', 'text/html; charset=utf-8');
+        headers.set('x-content-type-options', 'nosniff');
+        headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+        headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
         headers.set(
           'cache-control',
           path.startsWith('/admin')

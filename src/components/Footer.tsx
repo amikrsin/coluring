@@ -143,6 +143,45 @@ export const Footer: React.FC<FooterProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() =>
+                  onNavigate(
+                    locale === 'en'
+                      ? '/tools/maze-generator'
+                      : `/${locale}/tools/maze-generator`
+                  )
+                }
+                className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Maze Generator
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(
+                    locale === 'en'
+                      ? '/tools/math-worksheet-generator'
+                      : `/${locale}/tools/math-worksheet-generator`
+                  )
+                }
+                className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Math Worksheet Generator
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(
+                    locale === 'en'
+                      ? '/tools/lined-paper-generator'
+                      : `/${locale}/tools/lined-paper-generator`
+                  )
+                }
+                className="text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                Lined Paper Generator
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate(`/${locale}/guides`)}
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >

@@ -220,14 +220,6 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
     onNavigate(path);
   };
 
-  const previewAspectClass =
-    config.orientation === 'landscape'
-      ? config.paperSize === 'a4'
-        ? 'aspect-[297/210]'
-        : 'aspect-[11/8.5]'
-      : config.paperSize === 'a4'
-      ? 'aspect-[210/297]'
-      : 'aspect-[8.5/11]';
 
   // Reusable settings sections (rendered stacked on desktop, tabbed on mobile)
   const contentControls = (
@@ -246,7 +238,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           maxLength={80}
           onChange={(e) => updateConfig('title', e.target.value)}
           placeholder="Letter Tracing Practice"
-          className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-sm font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
+          className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
         />
       </div>
 
@@ -280,7 +272,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             maxLength={120}
             onChange={(e) => updateConfig('instructionText', e.target.value)}
             placeholder="Trace the letters carefully along the dotted lines."
-            className="w-full h-9 px-3 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-medium text-[#475569] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
+            className="w-full h-10 md:h-9 px-3 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-base md:text-xs font-medium text-[#475569] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
           />
         )}
       </div>
@@ -306,7 +298,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               key={preset.id}
               type="button"
               onClick={() => handleApplyPreset(preset)}
-              className="h-8 px-2.5 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#2A9D8F] hover:text-white border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#0F1E36] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-9 px-3 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#2A9D8F] hover:text-white border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#0F1E36] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
             >
               {preset.label}
             </button>
@@ -321,7 +313,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           value={config.linesText}
           onChange={(e) => updateConfig('linesText', e.target.value)}
           placeholder={'A\nA\na\na\nB\nb'}
-          className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-sm font-mono font-medium text-[#0F1E36] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] resize-y"
+          className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-mono font-medium text-[#0F1E36] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] resize-y"
         />
       </div>
 
@@ -338,7 +330,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             1 to 12 times (auto-fits width)
           </span>
         </div>
-        <div className="inline-flex items-center gap-1 bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-xl p-1">
+        <div className="inline-flex items-center gap-1 bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-xl p-1 shrink-0">
           <button
             type="button"
             aria-label="Decrease repeats per row"
@@ -346,9 +338,9 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             onClick={() =>
               updateConfig('repeatPerRow', Math.max(1, config.repeatPerRow - 1))
             }
-            className="w-8 h-8 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
+            className="w-9 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
           >
-            <Minus className="w-3.5 h-3.5" />
+            <Minus className="w-4 h-4" />
           </button>
           <input
             id="tracing-repeat-input"
@@ -362,7 +354,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                 updateConfig('repeatPerRow', Math.max(1, Math.min(12, parsed)));
               }
             }}
-            className="w-11 text-center bg-transparent text-sm font-extrabold tabular-nums text-[#0F1E36] dark:text-white focus:outline-none"
+            className="w-11 text-center bg-transparent text-base md:text-sm font-extrabold tabular-nums text-[#0F1E36] dark:text-white focus:outline-none"
           />
           <button
             type="button"
@@ -371,9 +363,9 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             onClick={() =>
               updateConfig('repeatPerRow', Math.min(12, config.repeatPerRow + 1))
             }
-            className="w-8 h-8 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
+            className="w-9 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -402,7 +394,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                 type="button"
                 aria-pressed={active}
                 onClick={() => updateConfig('fontStyle', opt.id)}
-                className={`px-2 py-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                className={`min-w-0 px-1.5 py-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
                   active
                     ? 'bg-[#0F1E36] text-white border-[#0F1E36] shadow-xs'
                     : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F]'
@@ -500,13 +492,15 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                 type="button"
                 aria-pressed={active}
                 onClick={() => updateConfig('rowSize', opt.id)}
-                className={`px-2 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                className={`min-w-0 px-1.5 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#0F1E36] text-white border-[#0F1E36]'
                     : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F]'
                 }`}
               >
-                <div className="text-xs font-extrabold leading-tight">{opt.label}</div>
+                <div className="text-[11px] lg:text-xs font-extrabold leading-tight truncate">
+                  {opt.label}
+                </div>
                 <div
                   className={`text-[10px] font-semibold mt-0.5 ${
                     active ? 'text-slate-300' : 'text-[#64748B] dark:text-slate-400'
@@ -559,7 +553,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
 
   const paperControls = (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {/* Paper Format */}
         <div>
           <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
@@ -574,7 +568,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               type="button"
               aria-pressed={config.paperSize === 'letter'}
               onClick={() => handlePaperSizeSwitch('letter')}
-              className={`h-9 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-10 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
                 config.paperSize === 'letter'
                   ? 'bg-[#0F1E36] text-white shadow-xs'
                   : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
@@ -586,7 +580,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               type="button"
               aria-pressed={config.paperSize === 'a4'}
               onClick={() => handlePaperSizeSwitch('a4')}
-              className={`h-9 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-10 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
                 config.paperSize === 'a4'
                   ? 'bg-[#0F1E36] text-white shadow-xs'
                   : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
@@ -618,7 +612,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                 type="button"
                 aria-pressed={config.orientation === opt.id}
                 onClick={() => updateConfig('orientation', opt.id)}
-                className={`h-9 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`h-10 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
                   config.orientation === opt.id
                     ? 'bg-[#0F1E36] text-white shadow-xs'
                     : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
@@ -637,7 +631,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           type="button"
           disabled={downloadingPdf}
           onClick={handleDownloadPdf}
-          className="w-full h-12 px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
+          className="w-full h-12 px-3 lg:px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer whitespace-nowrap"
         >
           {downloadingPdf ? (
             <>
@@ -739,13 +733,13 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               </div>
 
               {plan.totalPages > 1 && (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     aria-label="Previous worksheet page"
                     disabled={activePage <= 0}
                     onClick={() => setActivePage((p) => Math.max(0, p - 1))}
-                    className="w-8 h-8 rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#FAF8F5] dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
+                    className="w-9 h-9 rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#FAF8F5] dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -759,7 +753,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                     onClick={() =>
                       setActivePage((p) => Math.min(plan.totalPages - 1, p + 1))
                     }
-                    className="w-8 h-8 rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#FAF8F5] dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
+                    className="w-9 h-9 rounded-lg border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#FAF8F5] dark:hover:bg-slate-800 disabled:opacity-40 flex items-center justify-center text-[#0F1E36] dark:text-white cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -768,18 +762,12 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             </div>
 
             {/* Paper Stage */}
-            <div className="rounded-xl bg-[#EFECE6] dark:bg-[#0B1320] p-2.5 sm:p-5 flex items-center justify-center overflow-hidden">
-              <div
-                className={`w-full ${
-                  config.orientation === 'landscape' ? 'max-w-[740px]' : 'max-w-[540px]'
-                } ${previewAspectClass} max-h-[44vh] sm:max-h-[54vh] md:max-h-[76vh] bg-white rounded-md shadow-xl border border-[#CBD5E1] flex items-center justify-center overflow-hidden`}
-              >
-                <canvas
-                  ref={canvasRef}
-                  aria-label="Live printable letter tracing worksheet preview"
-                  className="w-full h-full object-contain block"
-                />
-              </div>
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-slate-800 p-3 sm:p-5 flex items-center justify-center">
+              <canvas
+                ref={canvasRef}
+                aria-label="Live printable letter tracing worksheet preview"
+                className="block max-w-full w-auto h-auto max-h-[46vh] sm:max-h-[56vh] md:max-h-[78vh] bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]"
+              />
             </div>
           </div>
         </div>
@@ -792,7 +780,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               type="button"
               onClick={() => setMobileSettingsOpen((v) => !v)}
               aria-expanded={mobileSettingsOpen}
-              className="md:hidden w-full px-4 py-3 flex items-center justify-between gap-2 text-left bg-[#FAF8F5] dark:bg-slate-800/60 border-b border-[#E2E8F0] dark:border-slate-800 cursor-pointer"
+              className="md:hidden w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-2 text-left bg-[#FAF8F5] dark:bg-slate-800/60 border-b border-[#E2E8F0] dark:border-slate-800 cursor-pointer"
             >
               <span className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Sliders className="w-4 h-4 text-[#2A9D8F]" />
@@ -828,7 +816,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                       role="tab"
                       aria-selected={active}
                       onClick={() => setMobileTab(tab.id)}
-                      className={`h-10 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`h-11 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#0F1E36] text-white shadow-xs'
                           : 'text-[#475569] dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
@@ -966,12 +954,12 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         aria-label="Worksheet export actions"
         className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-[540px] mx-auto grid grid-cols-12 gap-2">
+        <div className="max-w-[540px] mx-auto flex items-center gap-2">
           <button
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="col-span-7 h-11 px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
@@ -981,7 +969,9 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Download Free PDF</span>
+                <span>
+                  Download <span className="hidden min-[360px]:inline">Free </span>PDF
+                </span>
               </>
             )}
           </button>
@@ -990,7 +980,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             type="button"
             disabled={printing}
             onClick={handlePrint}
-            className="col-span-5 h-11 px-3 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="shrink-0 h-11 px-4 sm:px-5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             {printing ? (
               <>

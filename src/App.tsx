@@ -71,6 +71,18 @@ import {
   LetterTracingGeneratorView,
 } from './components/LetterTracingGeneratorView';
 import {
+  MAZE_GENERATOR_FAQS,
+  MazeGeneratorView,
+} from './components/MazeGeneratorView';
+import {
+  MATH_GENERATOR_FAQS,
+  MathWorksheetGeneratorView,
+} from './components/MathWorksheetGeneratorView';
+import {
+  LINED_PAPER_FAQS,
+  LinedPaperGeneratorView,
+} from './components/LinedPaperGeneratorView';
+import {
   GuidesDocument,
   loadGuidesDocument,
   resetGuidesDocument,
@@ -166,7 +178,10 @@ interface ParsedRoute {
     | 'legal'
     | 'guides'
     | 'guide'
-    | 'tool-letter-tracing';
+    | 'tool-letter-tracing'
+    | 'tool-maze'
+    | 'tool-math'
+    | 'tool-lined-paper';
   slug?: string;
   category?: CategoryId;
   guideCategory?: string;
@@ -209,6 +224,15 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   }
   if (rest[0] === 'tools' && rest[1] === 'letter-tracing-generator') {
     return { locale, view: 'tool-letter-tracing' };
+  }
+  if (rest[0] === 'tools' && rest[1] === 'maze-generator') {
+    return { locale, view: 'tool-maze' };
+  }
+  if (rest[0] === 'tools' && rest[1] === 'math-worksheet-generator') {
+    return { locale, view: 'tool-math' };
+  }
+  if (rest[0] === 'tools' && rest[1] === 'lined-paper-generator') {
+    return { locale, view: 'tool-lined-paper' };
   }
   if (rest[0] === 'guides') {
     if (rest[1]) {
@@ -1092,6 +1116,174 @@ export default function App() {
       };
     }
 
+    if (route.view === 'tool-maze') {
+      const mazePath = '/tools/maze-generator';
+      const mazeDesc =
+        'Create free printable mazes in Rectangle, Circle, Triangle, Heart, and Star shapes with custom difficulty, answer keys, and 300 DPI US Letter or A4 PDF export.';
+      return {
+        title: 'Free Printable Maze Generator with Answer Key (300 DPI PDF) | Clorzilla',
+        description: mazeDesc,
+        path: mazePath,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla Free Printable Maze Generator with Answer Key in US Letter and A4',
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'WebApplication',
+              name: 'Clorzilla Printable Maze Generator',
+              applicationCategory: 'EducationalApplication',
+              operatingSystem: 'All',
+              url: `${origin}${mazePath}`,
+              description: mazeDesc,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: 'Printable Maze Generator',
+                  item: `${origin}${mazePath}`,
+                },
+              ],
+            },
+            {
+              '@type': 'FAQPage',
+              mainEntity: MAZE_GENERATOR_FAQS.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ],
+        },
+      };
+    }
+
+    if (route.view === 'tool-math') {
+      const mathPath = '/tools/math-worksheet-generator';
+      const mathDesc =
+        'Create free printable math practice worksheets for addition, subtraction, multiplication, division, and mixed drills with instant answer keys in 300 DPI US Letter or A4 PDF.';
+      return {
+        title: 'Free Math Worksheet Generator with Answer Key (300 DPI PDF) | Clorzilla',
+        description: mathDesc,
+        path: mathPath,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla Free Math Worksheet Generator with Answer Key in US Letter and A4',
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'WebApplication',
+              name: 'Clorzilla Math Worksheet Generator',
+              applicationCategory: 'EducationalApplication',
+              operatingSystem: 'All',
+              url: `${origin}${mathPath}`,
+              description: mathDesc,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: 'Math Worksheet Generator',
+                  item: `${origin}${mathPath}`,
+                },
+              ],
+            },
+            {
+              '@type': 'FAQPage',
+              mainEntity: MATH_GENERATOR_FAQS.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ],
+        },
+      };
+    }
+
+    if (route.view === 'tool-lined-paper') {
+      const linedPath = '/tools/lined-paper-generator';
+      const linedDesc =
+        'Generate free printable Wide Ruled, College Ruled, Primary 3-Line, Graph, Dot Grid, Cornell Notes, Music Manuscript, and Engineering Grid paper in ruler-accurate vector PDF.';
+      return {
+        title: 'Free Printable Lined Paper Generator (Vector PDF & PNG) | Clorzilla',
+        description: linedDesc,
+        path: linedPath,
+        ogType: 'website' as const,
+        robots: 'index, follow, max-image-preview:large',
+        imageAlt: 'Clorzilla Free Printable Lined Paper Generator in A4, US Letter, and US Legal',
+        alternates: [],
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'WebApplication',
+              name: 'Clorzilla Free Printable Lined Paper Generator',
+              applicationCategory: 'EducationalApplication',
+              operatingSystem: 'All',
+              url: `${origin}${linedPath}`,
+              description: linedDesc,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/${locale}/` },
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: 'Lined Paper Generator',
+                  item: `${origin}${linedPath}`,
+                },
+              ],
+            },
+            {
+              '@type': 'FAQPage',
+              mainEntity: LINED_PAPER_FAQS.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ],
+        },
+      };
+    }
+
     if (route.view === 'guides') {
       return {
         title: 'Coloring Guides, Printing Tips & Kids Activity Ideas | Clorzilla',
@@ -1328,13 +1520,17 @@ export default function App() {
 
   const isHomeView = route.view === 'home' || (route.view === 'pack' && !activePack);
   const isSheetDetailView = route.view === 'sheet' && Boolean(activeSheet);
-  const isTracingToolView = route.view === 'tool-letter-tracing';
+  const isStickyToolView =
+    route.view === 'tool-letter-tracing' ||
+    route.view === 'tool-maze' ||
+    route.view === 'tool-math' ||
+    route.view === 'tool-lined-paper';
 
   const rootBottomPadding = isSheetDetailView
     ? printSetSheets.length > 0
       ? 'pb-56 md:pb-28'
       : 'pb-36 md:pb-0'
-    : isTracingToolView
+    : isStickyToolView
       ? printSetSheets.length > 0
         ? 'pb-44 md:pb-28'
         : 'pb-24 md:pb-0'
@@ -1380,6 +1576,39 @@ export default function App() {
       {/* VIEW 0.15: INTERACTIVE LETTER TRACING WORKSHEET GENERATOR (/tools/letter-tracing-generator) */}
       {route.view === 'tool-letter-tracing' && (
         <LetterTracingGeneratorView
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          onChangePaperSize={setPaperSize}
+          onNavigate={navigate}
+        />
+      )}
+
+      {/* VIEW 0.16: INTERACTIVE PRINTABLE MAZE GENERATOR (/tools/maze-generator) */}
+      {route.view === 'tool-maze' && (
+        <MazeGeneratorView
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          onChangePaperSize={setPaperSize}
+          onNavigate={navigate}
+        />
+      )}
+
+      {/* VIEW 0.17: INTERACTIVE MATH WORKSHEET GENERATOR (/tools/math-worksheet-generator) */}
+      {route.view === 'tool-math' && (
+        <MathWorksheetGeneratorView
+          locale={locale}
+          t={t}
+          paperSize={paperSize}
+          onChangePaperSize={setPaperSize}
+          onNavigate={navigate}
+        />
+      )}
+
+      {/* VIEW 0.18: FREE PRINTABLE LINED PAPER GENERATOR (/tools/lined-paper-generator) */}
+      {route.view === 'tool-lined-paper' && (
+        <LinedPaperGeneratorView
           locale={locale}
           t={t}
           paperSize={paperSize}
@@ -2011,7 +2240,7 @@ export default function App() {
         className={`no-print fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-2.5 px-3 sm:px-6 ${
           isSheetDetailView
             ? 'bottom-[calc(118px+env(safe-area-inset-bottom))] md:bottom-0 pb-2.5 md:pb-5'
-            : isTracingToolView
+            : isStickyToolView
               ? 'bottom-[calc(72px+env(safe-area-inset-bottom))] md:bottom-0 pb-2.5 md:pb-5'
               : 'bottom-0 pb-3 sm:pb-5'
         }`}

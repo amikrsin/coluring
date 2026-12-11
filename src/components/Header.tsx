@@ -16,6 +16,9 @@ import {
   Palette,
   PenTool,
   Wrench,
+  GitFork,
+  Calculator,
+  Ruler,
 } from 'lucide-react';
 import {
   AdminCategoryItem,
@@ -752,7 +755,11 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}
               aria-expanded={openMenu === 'tools'}
               className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                openMenu === 'tools' || activeRoute === 'tool-letter-tracing'
+                openMenu === 'tools' ||
+                activeRoute === 'tool-letter-tracing' ||
+                activeRoute === 'tool-maze' ||
+                activeRoute === 'tool-math' ||
+                activeRoute === 'tool-lined-paper'
                   ? 'bg-[#2A9D8F] text-white'
                   : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
               }`}
@@ -900,7 +907,7 @@ export const Header: React.FC<HeaderProps> = ({
               <h3 className="text-xs font-extrabold text-[#64748B] dark:text-slate-400 mb-3">
                 Free Printable Worksheet Tools
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -922,6 +929,81 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                     <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
                       Custom dotted, dashed &amp; cursive A–Z, numbers, and name worksheets in 300 DPI PDF.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(
+                      locale === 'en'
+                        ? '/tools/maze-generator'
+                        : `/${locale}/tools/maze-generator`
+                    );
+                  }}
+                  className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#E63946]/15 text-[#E63946] flex items-center justify-center shrink-0">
+                    <GitFork className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                      Printable Maze Generator
+                    </div>
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Rectangle, Circle, Triangle, Heart &amp; Star mazes with Answer Key in 300 DPI PDF.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(
+                      locale === 'en'
+                        ? '/tools/math-worksheet-generator'
+                        : `/${locale}/tools/math-worksheet-generator`
+                    );
+                  }}
+                  className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#FFB703] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#FFB703]/20 text-[#D97706] dark:text-[#FFB703] flex items-center justify-center shrink-0">
+                    <Calculator className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                      Math Worksheet Generator
+                    </div>
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Addition, subtraction, multiplication, division &amp; mixed drills with Answer Key.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(
+                      locale === 'en'
+                        ? '/tools/lined-paper-generator'
+                        : `/${locale}/tools/lined-paper-generator`
+                    );
+                  }}
+                  className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#0F1E36] dark:hover:border-[#94B8E5] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-[#0F1E36]/10 dark:bg-sky-500/15 text-[#0F1E36] dark:text-sky-300 flex items-center justify-center shrink-0">
+                    <Ruler className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                      Lined Paper Generator
+                    </div>
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Wide, College, Primary, Graph, Dot Grid, Cornell &amp; Music sheets in vector PDF.
                     </div>
                   </div>
                 </button>
@@ -1025,18 +1107,70 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
+            {/* Dedicated Free Printable Tools section for Mobile & Tablet (< 1024px) */}
+            <div className="pt-1 border-t border-[#E2E8F0] dark:border-slate-800">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] mb-2">
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>Free Printable Tools</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  {
+                    label: 'Letter Tracing',
+                    path:
+                      locale === 'en'
+                        ? '/tools/letter-tracing-generator'
+                        : `/${locale}/tools/letter-tracing-generator`,
+                    icon: PenTool,
+                  },
+                  {
+                    label: 'Maze Generator',
+                    path:
+                      locale === 'en'
+                        ? '/tools/maze-generator'
+                        : `/${locale}/tools/maze-generator`,
+                    icon: GitFork,
+                  },
+                  {
+                    label: 'Math Worksheets',
+                    path:
+                      locale === 'en'
+                        ? '/tools/math-worksheet-generator'
+                        : `/${locale}/tools/math-worksheet-generator`,
+                    icon: Calculator,
+                  },
+                  {
+                    label: 'Lined Paper',
+                    path:
+                      locale === 'en'
+                        ? '/tools/lined-paper-generator'
+                        : `/${locale}/tools/lined-paper-generator`,
+                    icon: Ruler,
+                  },
+                ].map((tool) => {
+                  const Icon = tool.icon;
+                  return (
+                    <button
+                      key={tool.path}
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onNavigate(tool.path);
+                      }}
+                      className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 border border-[#E2E8F0] dark:border-slate-700 text-xs sm:text-sm font-extrabold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 text-left cursor-pointer transition-colors"
+                    >
+                      <Icon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
+                      <span className="truncate">{tool.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { label: t.nav.top, path: `/${locale}/top`, show: true },
                 { label: t.nav.trending, path: `/${locale}/trending`, show: true },
-                {
-                  label: 'Letter Tracing Tool',
-                  path:
-                    locale === 'en'
-                      ? '/tools/letter-tracing-generator'
-                      : `/${locale}/tools/letter-tracing-generator`,
-                  show: true,
-                },
                 { label: t.nav.guides, path: `/${locale}/guides`, show: true },
                 { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
                 { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
@@ -1052,7 +1186,7 @@ export const Header: React.FC<HeaderProps> = ({
                       setMobileMenuOpen(false);
                       onNavigate(item.path);
                     }}
-                    className="min-w-0 px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-sm font-bold text-[#1E293B] dark:text-slate-100 text-left truncate cursor-pointer transition-colors"
+                    className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-sm font-bold text-[#1E293B] dark:text-slate-100 text-left truncate cursor-pointer transition-colors"
                   >
                     {item.label}
                   </button>
