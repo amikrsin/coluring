@@ -1,5 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
-import { PaperSize } from '../types';
+import { Locale, PaperSize } from '../types';
+import { getTracingLocalePack } from '../data/letter-tracing-i18n';
+import { drawWrappedTitle } from './canvas-text';
+import { canvasToPngBlob, clampCanvasDimensions } from './download-file';
 
 export type TracingFontStyle = 'print-dashed' | 'dotted' | 'cursive-dashed';
 export type TracingLineType = 'primary-3-line' | 'baseline-only' | 'none';
@@ -7,6 +10,7 @@ export type TracingRowSize = 'preschool' | 'primary' | 'elementary';
 export type TracingOrientation = 'portrait' | 'landscape';
 
 export interface TracingWorksheetConfig {
+  language: Locale;
   title: string;
   showNameDate: boolean;
   showInstruction: boolean;
@@ -22,6 +26,7 @@ export interface TracingWorksheetConfig {
 }
 
 export const DEFAULT_TRACING_CONFIG: TracingWorksheetConfig = {
+  language: 'en',
   title: 'Letter Tracing Practice',
   showNameDate: true,
   showInstruction: true,
@@ -652,7 +657,251 @@ const MANUSCRIPT_GLYPHS: Record<string, VectorGlyph> = {
     w: 0.34,
     strokes: [],
   },
+
+  // GERMAN ESZETT & EUROPEAN LIGATURES (authentic single-stroke tracing vectors)
+  ß: {
+    w: 0.62,
+    strokes: [
+      [
+        M(0.11, 0.99),
+        L(0.11, 0.24),
+        C(0.11, 0.01, 0.5, 0.01, 0.5, 0.23),
+        C(0.5, 0.38, 0.37, 0.45, 0.26, 0.48),
+        C(0.45, 0.52, 0.55, 0.65, 0.55, 0.8),
+        C(0.55, 0.99, 0.35, 1.03, 0.22, 0.94),
+      ],
+    ],
+  },
+  ẞ: {
+    w: 0.66,
+    strokes: [
+      [
+        M(0.1, 0.99),
+        L(0.1, 0.22),
+        C(0.1, 0.01, 0.54, 0.01, 0.54, 0.22),
+        L(0.32, 0.47),
+        C(0.52, 0.52, 0.59, 0.66, 0.59, 0.8),
+        C(0.59, 0.99, 0.38, 1.01, 0.23, 0.96),
+      ],
+    ],
+  },
+  Œ: {
+    w: 1.04,
+    strokes: [
+      [A(0.36, 0.505, 0.29, 0.485, -0.5 * PI, 1.5 * PI, false)],
+      [M(0.65, 0.02), L(0.65, 0.99)],
+      [M(0.65, 0.02), L(0.98, 0.02)],
+      [M(0.65, 0.5), L(0.93, 0.5)],
+      [M(0.65, 0.99), L(0.99, 0.99)],
+    ],
+  },
+  œ: {
+    w: 0.92,
+    strokes: [
+      [A(0.27, 0.75, 0.21, 0.24, -0.5 * PI, 1.5 * PI, false)],
+      [
+        M(0.48, 0.74),
+        L(0.86, 0.74),
+        C(0.87, 0.49, 0.48, 0.47, 0.48, 0.75),
+        C(0.48, 1.02, 0.78, 1.02, 0.85, 0.91),
+      ],
+    ],
+  },
+  Æ: {
+    w: 1.0,
+    strokes: [
+      [M(0.52, 0.02), L(0.06, 0.99)],
+      [M(0.52, 0.02), L(0.52, 0.99)],
+      [M(0.22, 0.66), L(0.52, 0.66)],
+      [M(0.52, 0.02), L(0.94, 0.02)],
+      [M(0.52, 0.5), L(0.89, 0.5)],
+      [M(0.52, 0.99), L(0.95, 0.99)],
+    ],
+  },
+  æ: {
+    w: 0.9,
+    strokes: [
+      [A(0.26, 0.75, 0.2, 0.24, -0.15 * PI, -2.15 * PI, true)],
+      [M(0.46, 0.51), L(0.46, 0.99)],
+      [
+        M(0.46, 0.74),
+        L(0.84, 0.74),
+        C(0.85, 0.49, 0.46, 0.47, 0.46, 0.75),
+        C(0.46, 1.02, 0.76, 1.02, 0.83, 0.91),
+      ],
+    ],
+  },
 };
+
+type DiacriticMark =
+  | 'acute'
+  | 'grave'
+  | 'circumflex'
+  | 'umlaut'
+  | 'tilde'
+  | 'dotAbove'
+  | 'cedilla'
+  | 'ogonek'
+  | 'barL';
+
+function buildDiacriticStrokes(
+  mark: DiacriticMark,
+  cx: number,
+  isUpper: boolean,
+  baseChar: string
+): StrokeOp[][] {
+  const yTop = isUpper ? -0.25 : 0.2;
+  const yBot = isUpper ? -0.09 : 0.37;
+  const yMid = (yTop + yBot) / 2;
+
+  switch (mark) {
+    case 'acute':
+      return [[M(cx - 0.05, yBot), L(cx + 0.08, yTop)]];
+    case 'grave':
+      return [[M(cx + 0.05, yBot), L(cx - 0.08, yTop)]];
+    case 'circumflex':
+      return [[M(cx - 0.12, yBot), L(cx, yTop), L(cx + 0.12, yBot)]];
+    case 'umlaut':
+      return [
+        [M(cx - 0.1, yMid), L(cx - 0.1, yMid + 0.02)],
+        [M(cx + 0.1, yMid), L(cx + 0.1, yMid + 0.02)],
+      ];
+    case 'tilde':
+      return [
+        [
+          M(cx - 0.15, yMid + 0.03),
+          C(cx - 0.06, yMid - 0.09, cx + 0.06, yMid + 0.1, cx + 0.15, yMid - 0.03),
+        ],
+      ];
+    case 'dotAbove':
+      return [[M(cx, yMid), L(cx, yMid + 0.02)]];
+    case 'cedilla':
+      return [
+        [
+          M(cx, 1.0),
+          L(cx - 0.02, 1.11),
+          C(cx + 0.1, 1.11, cx + 0.1, 1.24, cx - 0.06, 1.23),
+        ],
+      ];
+    case 'ogonek': {
+      // Polish ogonek anchors at bottom-right of A/E/a/e
+      const ax =
+        baseChar === 'A'
+          ? 0.65
+          : baseChar === 'E'
+          ? 0.51
+          : baseChar === 'a'
+          ? 0.48
+          : 0.43;
+      return [[M(ax, 0.99), C(ax - 0.05, 1.13, ax - 0.02, 1.24, ax + 0.09, 1.2)]];
+    }
+    case 'barL':
+      return isUpper
+        ? [[M(0.01, 0.62), L(0.32, 0.42)]]
+        : [[M(0.03, 0.56), L(0.28, 0.37)]];
+  }
+}
+
+function registerComposedGlyph(
+  char: string,
+  baseChar: string,
+  mark: DiacriticMark
+): void {
+  const base = MANUSCRIPT_GLYPHS[baseChar];
+  if (!base) return;
+  const isUpper = baseChar === baseChar.toUpperCase() && baseChar !== baseChar.toLowerCase();
+  // Remove dot on lowercase i before placing acute/grave/circumflex/umlaut
+  const baseStrokes =
+    baseChar === 'i' && mark !== 'cedilla' && mark !== 'ogonek' && mark !== 'barL'
+      ? base.strokes.slice(0, 1)
+      : base.strokes;
+  const cx = base.w / 2;
+  const markStrokes = buildDiacriticStrokes(mark, cx, isUpper, baseChar);
+  MANUSCRIPT_GLYPHS[char] = {
+    w: base.w,
+    strokes: [...baseStrokes, ...markStrokes],
+    cursiveTail: base.cursiveTail,
+  };
+}
+
+// Register complete Latin-Extended single-stroke tracing glyphs for ES, FR, DE, PT, IT, NL, PL
+const COMPOSED_GLYPH_SPECS: [string, string, DiacriticMark][] = [
+  // Acute (ES, FR, PT, IT, NL, PL)
+  ['Á', 'A', 'acute'],
+  ['á', 'a', 'acute'],
+  ['É', 'E', 'acute'],
+  ['é', 'e', 'acute'],
+  ['Í', 'I', 'acute'],
+  ['í', 'i', 'acute'],
+  ['Ó', 'O', 'acute'],
+  ['ó', 'o', 'acute'],
+  ['Ú', 'U', 'acute'],
+  ['ú', 'u', 'acute'],
+  ['Ć', 'C', 'acute'],
+  ['ć', 'c', 'acute'],
+  ['Ń', 'N', 'acute'],
+  ['ń', 'n', 'acute'],
+  ['Ś', 'S', 'acute'],
+  ['ś', 's', 'acute'],
+  ['Ź', 'Z', 'acute'],
+  ['ź', 'z', 'acute'],
+  // Grave (FR, PT, IT, NL)
+  ['À', 'A', 'grave'],
+  ['à', 'a', 'grave'],
+  ['È', 'E', 'grave'],
+  ['è', 'e', 'grave'],
+  ['Ì', 'I', 'grave'],
+  ['ì', 'i', 'grave'],
+  ['Ò', 'O', 'grave'],
+  ['ò', 'o', 'grave'],
+  ['Ù', 'U', 'grave'],
+  ['ù', 'u', 'grave'],
+  // Circumflex (FR, PT)
+  ['Â', 'A', 'circumflex'],
+  ['â', 'a', 'circumflex'],
+  ['Ê', 'E', 'circumflex'],
+  ['ê', 'e', 'circumflex'],
+  ['Î', 'I', 'circumflex'],
+  ['î', 'i', 'circumflex'],
+  ['Ô', 'O', 'circumflex'],
+  ['ô', 'o', 'circumflex'],
+  ['Û', 'U', 'circumflex'],
+  ['û', 'u', 'circumflex'],
+  // Umlaut / Diaeresis (DE, ES, FR, NL)
+  ['Ä', 'A', 'umlaut'],
+  ['ä', 'a', 'umlaut'],
+  ['Ë', 'E', 'umlaut'],
+  ['ë', 'e', 'umlaut'],
+  ['Ï', 'I', 'umlaut'],
+  ['ï', 'i', 'umlaut'],
+  ['Ö', 'O', 'umlaut'],
+  ['ö', 'o', 'umlaut'],
+  ['Ü', 'U', 'umlaut'],
+  ['ü', 'u', 'umlaut'],
+  // Tilde (ES, PT)
+  ['Ã', 'A', 'tilde'],
+  ['ã', 'a', 'tilde'],
+  ['Ñ', 'N', 'tilde'],
+  ['ñ', 'n', 'tilde'],
+  ['Õ', 'O', 'tilde'],
+  ['õ', 'o', 'tilde'],
+  // Cedilla (FR, PT)
+  ['Ç', 'C', 'cedilla'],
+  ['ç', 'c', 'cedilla'],
+  // Polish Ogonek, Dot Above, Stroke L
+  ['Ą', 'A', 'ogonek'],
+  ['ą', 'a', 'ogonek'],
+  ['Ę', 'E', 'ogonek'],
+  ['ę', 'e', 'ogonek'],
+  ['Ż', 'Z', 'dotAbove'],
+  ['ż', 'z', 'dotAbove'],
+  ['Ł', 'L', 'barL'],
+  ['ł', 'l', 'barL'],
+];
+
+for (const [char, baseChar, mark] of COMPOSED_GLYPH_SPECS) {
+  registerComposedGlyph(char, baseChar, mark);
+}
 
 function drawStrokeOpPath(
   ctx: CanvasRenderingContext2D,
@@ -699,6 +948,10 @@ function drawStrokeOpPath(
   ctx.stroke();
 }
 
+function getCursiveCanvasFont(unitH: number): string {
+  return `600 ${Math.round(unitH * 1.18)}px "Dancing Script", cursive`;
+}
+
 function measureTokenWidth(
   token: string,
   unitH: number,
@@ -706,22 +959,28 @@ function measureTokenWidth(
   ctx: CanvasRenderingContext2D,
   fontStyle: TracingFontStyle
 ): number {
+  const normalized = token.normalize('NFC');
+  if (fontStyle === 'cursive-dashed') {
+    ctx.save();
+    ctx.font = getCursiveCanvasFont(unitH);
+    const width = ctx.measureText(normalized).width;
+    ctx.restore();
+    return width;
+  }
+
   let total = 0;
-  for (let i = 0; i < token.length; i++) {
-    const ch = token[i];
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
     const glyph = MANUSCRIPT_GLYPHS[ch];
     if (glyph) {
       total += glyph.w * unitH;
     } else {
       ctx.save();
-      ctx.font =
-        fontStyle === 'cursive-dashed'
-          ? `500 ${Math.round(unitH * 1.12)}px "Dancing Script", cursive`
-          : `400 ${Math.round(unitH * 1.08)}px "Andika", "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `400 ${Math.round(unitH * 1.05)}px "Playpen Sans", "Andika", "Plus Jakarta Sans", sans-serif`;
       total += ctx.measureText(ch).width;
       ctx.restore();
     }
-    if (i < token.length - 1) {
+    if (i < normalized.length - 1) {
       total += charGapUnit * unitH;
     }
   }
@@ -737,10 +996,34 @@ function drawTokenAt(
   charGapUnit: number,
   fontStyle: TracingFontStyle
 ) {
-  let cursorX = startX;
+  const normalized = token.normalize('NFC');
   const isCursive = fontStyle === 'cursive-dashed';
   const isDotted = fontStyle === 'dotted';
-  const strokeW = Math.max(1.5, unitH * (isDotted ? 0.044 : isCursive ? 0.036 : 0.04));
+
+  // Connected Cursive Dashed: render full connected words in Dancing Script with soft guide fill + dashed outline
+  if (isCursive) {
+    ctx.save();
+    ctx.font = getCursiveCanvasFont(unitH);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const baseY = topY + unitH * 0.96;
+
+    // Subtle interior guide tint helps children follow connected cursive joins clearly
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.fillText(normalized, startX, baseY);
+
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = Math.max(1.25, unitH * 0.025);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([Math.max(3, unitH * 0.062), Math.max(2.4, unitH * 0.048)]);
+    ctx.strokeText(normalized, startX, baseY);
+    ctx.restore();
+    return;
+  }
+
+  let cursorX = startX;
+  const strokeW = Math.max(1.5, unitH * (isDotted ? 0.044 : 0.04));
 
   ctx.save();
   ctx.strokeStyle = '#64748B';
@@ -750,49 +1033,23 @@ function drawTokenAt(
 
   if (isDotted) {
     ctx.setLineDash([Math.max(0.5, strokeW * 0.12), Math.max(4, unitH * 0.088)]);
-  } else if (isCursive) {
-    ctx.setLineDash([Math.max(3, unitH * 0.075), Math.max(2.5, unitH * 0.062)]);
   } else {
     ctx.setLineDash([Math.max(3.5, unitH * 0.088), Math.max(3, unitH * 0.068)]);
   }
 
-  for (let i = 0; i < token.length; i++) {
-    const ch = token[i];
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
     const glyph = MANUSCRIPT_GLYPHS[ch];
 
     if (glyph) {
-      ctx.save();
-      if (isCursive) {
-        // Classic D'Nealian ~12-degree forward cursive slant anchored on the baseline
-        const baseY = topY + unitH;
-        const slant = -0.21;
-        ctx.translate(cursorX, baseY);
-        ctx.transform(1, 0, slant, 1, 0, 0);
-        ctx.translate(-cursorX, -baseY);
-      }
-
       for (const stroke of glyph.strokes) {
         drawStrokeOpPath(ctx, stroke, cursorX, topY, unitH);
       }
-
-      if (isCursive && glyph.cursiveTail) {
-        const tail = glyph.cursiveTail;
-        drawStrokeOpPath(
-          ctx,
-          [M(tail.x, tail.y), Q(tail.cx, tail.cy, tail.ex, tail.ey)],
-          cursorX,
-          topY,
-          unitH
-        );
-      }
-      ctx.restore();
       cursorX += glyph.w * unitH;
     } else {
-      // Graceful fallback for accented/international characters using loaded web fonts
+      // Latin-Extended Unicode fallback using Playpen Sans / Andika
       ctx.save();
-      ctx.font = isCursive
-        ? `500 ${Math.round(unitH * 1.12)}px "Dancing Script", cursive`
-        : `400 ${Math.round(unitH * 1.08)}px "Andika", "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `400 ${Math.round(unitH * 1.05)}px "Playpen Sans", "Andika", "Plus Jakarta Sans", sans-serif`;
       ctx.lineWidth = Math.max(1.2, unitH * 0.024);
       ctx.strokeText(ch, cursorX, topY + unitH * 0.98);
       const measured = ctx.measureText(ch).width;
@@ -800,7 +1057,7 @@ function drawTokenAt(
       cursorX += measured;
     }
 
-    if (i < token.length - 1) {
+    if (i < normalized.length - 1) {
       cursorX += charGapUnit * unitH;
     }
   }
@@ -809,6 +1066,7 @@ function drawTokenAt(
 }
 
 export interface WorksheetLayoutPlan {
+  isEmpty: boolean;
   parsedLines: string[];
   rowsPerPage: number;
   totalPages: number;
@@ -832,15 +1090,16 @@ export function computeWorksheetPlan(config: TracingWorksheetConfig): WorksheetL
     .map((l) => l.trim().slice(0, MAX_CHARS_PER_LINE))
     .filter((l) => l.length > 0)
     .slice(0, MAX_WORKSHEET_LINES);
-  const parsedLines = rawLines.length > 0 ? rawLines : ['A', 'a'];
 
   const metrics = getPaperMetrics(config.paperSize, config.orientation);
   const scale = metrics.heightPx300 / 3300; // normalize against US Letter Portrait 3300px height
 
+  const trimmedTitle = config.title.trim();
+  const titleBlockH = !trimmedTitle ? 20 : trimmedTitle.length > 34 ? 204 : 132;
   const marginTop = 165 * scale;
   const marginBottom = 165 * scale;
   const headerH =
-    (config.title.trim() ? 140 : 20) * scale +
+    titleBlockH * scale +
     (config.showNameDate ? 120 : 0) * scale +
     (config.showInstruction && config.instructionText.trim() ? 86 : 0) * scale +
     40 * scale;
@@ -855,14 +1114,24 @@ export function computeWorksheetPlan(config: TracingWorksheetConfig): WorksheetL
   const targetRowPitch = targetBandH * 1.62;
   const rowsPerPage = Math.max(2, Math.min(14, Math.floor(usableH / targetRowPitch)));
 
-  const pages: string[][] = [];
-  for (let i = 0; i < parsedLines.length && pages.length < MAX_WORKSHEET_PAGES; i += rowsPerPage) {
-    pages.push(parsedLines.slice(i, i + rowsPerPage));
+  if (rawLines.length === 0) {
+    return {
+      isEmpty: true,
+      parsedLines: [],
+      rowsPerPage,
+      totalPages: 0,
+      pages: [],
+    };
   }
-  if (pages.length === 0) pages.push(['A']);
+
+  const pages: string[][] = [];
+  for (let i = 0; i < rawLines.length && pages.length < MAX_WORKSHEET_PAGES; i += rowsPerPage) {
+    pages.push(rawLines.slice(i, i + rowsPerPage));
+  }
 
   return {
-    parsedLines,
+    isEmpty: false,
+    parsedLines: rawLines,
     rowsPerPage,
     totalPages: pages.length,
     pages,
@@ -880,19 +1149,20 @@ export function renderTracingPageToCanvas(
   targetLongSidePx: number
 ): WorksheetLayoutPlan {
   const plan = computeWorksheetPlan(config);
-  const safePageIdx = Math.max(0, Math.min(plan.totalPages - 1, pageIndex));
-  const pageLines = plan.pages[safePageIdx] || ['A'];
+  const safePageIdx = plan.totalPages > 0 ? Math.max(0, Math.min(plan.totalPages - 1, pageIndex)) : 0;
+  const pageLines = plan.pages[safePageIdx] || [];
 
   const metrics = getPaperMetrics(config.paperSize, config.orientation);
   const aspect = metrics.widthPx300 / metrics.heightPx300;
-  const w =
+  const rawW =
     aspect >= 1
       ? Math.round(targetLongSidePx)
       : Math.round(targetLongSidePx * aspect);
-  const h =
+  const rawH =
     aspect >= 1
       ? Math.round(targetLongSidePx / aspect)
       : Math.round(targetLongSidePx);
+  const { width: w, height: h } = clampCanvasDimensions(rawW, rawH);
 
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
@@ -901,6 +1171,14 @@ export function renderTracingPageToCanvas(
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return plan;
+
+  if (plan.isEmpty) {
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    return plan;
+  }
 
   // Scale factor relative to 300 DPI reference dimensions
   const s = h / metrics.heightPx300;
@@ -917,23 +1195,25 @@ export function renderTracingPageToCanvas(
   const contentW = w - marginX * 2;
   let cursorY = marginTop;
 
-  // 1. Optional Name & Date Line (top utility bar, classroom-ready)
+  const langPack = getTracingLocalePack(config.language);
+
+  // 1. Optional Name & Date Line (top utility bar, classroom-ready, localized per worksheet language)
   if (config.showNameDate) {
     const labelSize = Math.round(44 * unitScale);
     ctx.font = `700 ${labelSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillStyle = '#1E293B';
     ctx.textBaseline = 'alphabetic';
 
-    const nameLabel = 'Name:';
-    const dateLabel = 'Date:';
+    const nameLabel = langPack.nameLabel;
+    const dateLabel = langPack.dateLabel;
     const nameLabelW = ctx.measureText(nameLabel).width;
     const dateLabelW = ctx.measureText(dateLabel).width;
 
     const lineY = cursorY + Math.round(48 * unitScale);
-    const dateBlockW = Math.round(contentW * 0.3);
+    const dateBlockW = Math.max(Math.round(contentW * 0.3), Math.round(dateLabelW + 260 * unitScale));
     const gapBetween = Math.round(70 * unitScale);
     const nameLineStart = marginX + nameLabelW + Math.round(22 * unitScale);
-    const nameLineEnd = marginX + contentW - dateBlockW - gapBetween;
+    const nameLineEnd = Math.max(nameLineStart + Math.round(120 * unitScale), marginX + contentW - dateBlockW - gapBetween);
     const dateStart = marginX + contentW - dateBlockW;
     const dateLineStart = dateStart + dateLabelW + Math.round(22 * unitScale);
     const dateLineEnd = marginX + contentW;
@@ -954,17 +1234,22 @@ export function renderTracingPageToCanvas(
     cursorY += Math.round(112 * unitScale);
   }
 
-  // 2. Worksheet Title
+  // 2. Worksheet Title (auto-scaled / wrapped cleanly up to 2 lines without horizontal squishing)
   const cleanTitle = config.title.trim();
   if (cleanTitle) {
-    const titleSize = Math.round(76 * unitScale);
-    ctx.font = `800 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillStyle = '#0F1E36';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(cleanTitle, w / 2, cursorY + Math.round(74 * unitScale), contentW);
-    ctx.textAlign = 'left';
-    cursorY += Math.round(112 * unitScale);
+    const titleMetrics = drawWrappedTitle(ctx, {
+      text: cleanTitle,
+      centerX: w / 2,
+      topY: cursorY,
+      maxWidth: contentW,
+      baseFontSize: Math.round(74 * unitScale),
+      minFontSize: Math.round(48 * unitScale),
+      fontWeight: 800,
+      color: '#0F1E36',
+      maxLines: 2,
+      lineHeightRatio: 1.18,
+    });
+    cursorY += titleMetrics.totalHeight + Math.round(24 * unitScale);
   }
 
   // 3. Optional Instruction Line
@@ -1100,7 +1385,7 @@ export function renderTracingPageToCanvas(
     }
   }
 
-  // 5. Subtle Clorzilla Footer Watermark
+  // 5. Subtle Clorzilla Footer Watermark (localized per worksheet language)
   const footerSize = Math.round(30 * unitScale);
   ctx.font = `600 ${footerSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#94A3B8';
@@ -1108,34 +1393,22 @@ export function renderTracingPageToCanvas(
   const footerY = h - Math.round(62 * unitScale);
 
   ctx.textAlign = 'left';
-  ctx.fillText('clorzilla.com  •  Free Printable Letter Tracing Worksheet', marginX, footerY);
+  ctx.fillText(`clorzilla.com  •  ${langPack.footerSubtitle}`, marginX, footerY);
 
   ctx.textAlign = 'right';
   const paperTag = config.paperSize === 'a4' ? 'A4' : 'US Letter';
   const pageTag =
-    plan.totalPages > 1 ? `Page ${safePageIdx + 1} of ${plan.totalPages}  •  ` : '';
+    plan.totalPages > 1 ? `${langPack.pageOf(safePageIdx + 1, plan.totalPages)}  •  ` : '';
   ctx.fillText(`${pageTag}${paperTag} • 300 DPI`, w - marginX, footerY);
 
   ctx.restore();
   return plan;
 }
 
-function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Failed to encode worksheet page image.'));
-          return;
-        }
-        blob
-          .arrayBuffer()
-          .then((buf) => resolve(new Uint8Array(buf)))
-          .catch(reject);
-      },
-      'image/png'
-    );
-  });
+async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await canvasToPngBlob(canvas);
+  const buf = await blob.arrayBuffer();
+  return new Uint8Array(buf);
 }
 
 /**
@@ -1154,26 +1427,35 @@ export async function generateTracingWorksheetPdfBytes(
 
   const metrics = getPaperMetrics(config.paperSize, config.orientation);
   const plan = computeWorksheetPlan(config);
+  if (plan.isEmpty) {
+    throw new Error('Cannot export an empty worksheet.');
+  }
+  const langPack = getTracingLocalePack(config.language);
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(config.title.trim() || 'Letter Tracing Practice');
+  pdfDoc.setTitle(config.title.trim() || langPack.defaultTitle);
   pdfDoc.setAuthor('Clorzilla (clorzilla.com)');
-  pdfDoc.setSubject('Free Printable 300 DPI Letter Tracing Worksheet');
+  pdfDoc.setSubject(langPack.footerSubtitle);
   pdfDoc.setCreator('Clorzilla Letter Tracing Worksheet Generator');
 
   const offscreen = document.createElement('canvas');
   const longSide300 = Math.max(metrics.widthPx300, metrics.heightPx300);
 
-  for (let i = 0; i < plan.totalPages; i++) {
-    renderTracingPageToCanvas(offscreen, config, i, longSide300);
-    const pngBytes = await canvasToPngBytes(offscreen);
-    const pngImage = await pdfDoc.embedPng(pngBytes);
-    const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
-    page.drawImage(pngImage, {
-      x: 0,
-      y: 0,
-      width: metrics.widthPt,
-      height: metrics.heightPt,
-    });
+  try {
+    for (let i = 0; i < plan.totalPages; i++) {
+      renderTracingPageToCanvas(offscreen, config, i, longSide300);
+      const pngBytes = await canvasToPngBytes(offscreen);
+      const pngImage = await pdfDoc.embedPng(pngBytes);
+      const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
+      page.drawImage(pngImage, {
+        x: 0,
+        y: 0,
+        width: metrics.widthPt,
+        height: metrics.heightPt,
+      });
+    }
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
   }
 
   return pdfDoc.save();
@@ -1194,22 +1476,22 @@ export async function generateTracingPagePngBlob(
     }
   }
 
+  const plan = computeWorksheetPlan(config);
+  if (plan.isEmpty) {
+    throw new Error('Cannot export an empty worksheet.');
+  }
+
   const metrics = getPaperMetrics(config.paperSize, config.orientation);
   const offscreen = document.createElement('canvas');
   const longSide300 = Math.max(metrics.widthPx300, metrics.heightPx300);
-  renderTracingPageToCanvas(offscreen, config, pageIndex, longSide300);
 
-  return new Promise((resolve, reject) => {
-    offscreen.toBlob((blob) => {
-      offscreen.width = 0;
-      offscreen.height = 0;
-      if (!blob) {
-        reject(new Error('Failed to encode worksheet PNG image.'));
-        return;
-      }
-      resolve(blob);
-    }, 'image/png');
-  });
+  try {
+    renderTracingPageToCanvas(offscreen, config, pageIndex, longSide300);
+    return await canvasToPngBlob(offscreen);
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
+  }
 }
 
 /**
@@ -1227,6 +1509,7 @@ export async function printTracingWorksheet(config: TracingWorksheetConfig): Pro
 
   const metrics = getPaperMetrics(config.paperSize, config.orientation);
   const plan = computeWorksheetPlan(config);
+  if (plan.isEmpty) return;
   const offscreen = document.createElement('canvas');
   // 2400px long side gives crystal-clear browser print output while staying fast on mobile memory
   const printLongSide = Math.min(2400, Math.max(metrics.widthPx300, metrics.heightPx300));

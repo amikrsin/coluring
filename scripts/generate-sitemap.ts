@@ -108,11 +108,56 @@ function generateSitemap() {
     }
   }
 
-  // Interactive worksheet generator tools
-  entries.push(buildSingleUrlEntry('/tools/letter-tracing-generator', '0.9', 'weekly'));
-  entries.push(buildSingleUrlEntry('/tools/maze-generator', '0.9', 'weekly'));
-  entries.push(buildSingleUrlEntry('/tools/math-worksheet-generator', '0.9', 'weekly'));
-  entries.push(buildSingleUrlEntry('/tools/lined-paper-generator', '0.9', 'weekly'));
+  // Interactive Tools directory hub (/tools & /:locale/tools across all 8 languages)
+  const toolsIndexAlternates = [
+    ...SUPPORTED_LOCALES.map((l) => {
+      const href = l.code === 'en' ? `${ORIGIN}/tools` : `${ORIGIN}/${l.code}/tools`;
+      return `    <xhtml:link rel="alternate" hreflang="${l.code}" href="${href}" />`;
+    }),
+    `    <xhtml:link rel="alternate" hreflang="x-default" href="${ORIGIN}/tools" />`,
+  ].join('\n');
+
+  for (const l of SUPPORTED_LOCALES) {
+    const loc = l.code === 'en' ? `${ORIGIN}/tools` : `${ORIGIN}/${l.code}/tools`;
+    entries.push(`  <url>
+    <loc>${loc}</loc>
+    <lastmod>${TODAY}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+${toolsIndexAlternates}
+  </url>`);
+  }
+
+  // Interactive worksheet generator tools (all 4 tools have full 8-language localized routes)
+  const localizedToolSlugs = [
+    'letter-tracing-generator',
+    'maze-generator',
+    'math-worksheet-generator',
+    'lined-paper-generator',
+  ];
+
+  for (const slug of localizedToolSlugs) {
+    const toolAlternates = [
+      ...SUPPORTED_LOCALES.map((l) => {
+        const href =
+          l.code === 'en' ? `${ORIGIN}/tools/${slug}` : `${ORIGIN}/${l.code}/tools/${slug}`;
+        return `    <xhtml:link rel="alternate" hreflang="${l.code}" href="${href}" />`;
+      }),
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${ORIGIN}/tools/${slug}" />`,
+    ].join('\n');
+
+    for (const l of SUPPORTED_LOCALES) {
+      const loc =
+        l.code === 'en' ? `${ORIGIN}/tools/${slug}` : `${ORIGIN}/${l.code}/tools/${slug}`;
+      entries.push(`  <url>
+    <loc>${loc}</loc>
+    <lastmod>${TODAY}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+${toolAlternates}
+  </url>`);
+    }
+  }
 
   // Editorial Blog / Guides hub + published articles (/guides & /guides/:slug)
   entries.push(buildSingleUrlEntry('/guides', '0.85', 'weekly'));

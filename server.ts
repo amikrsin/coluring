@@ -15,6 +15,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(
     '/api/admin/upload',
     express.raw({
@@ -42,12 +43,8 @@ async function startServer() {
       if (typeof req.headers.authorization === 'string') {
         headers.authorization = req.headers.authorization;
       }
-      const forwardedFor =
-        (typeof req.headers['cf-connecting-ip'] === 'string' && req.headers['cf-connecting-ip']) ||
-        (typeof req.headers['x-forwarded-for'] === 'string' && req.headers['x-forwarded-for']) ||
-        req.socket.remoteAddress ||
-        '127.0.0.1';
-      headers['x-forwarded-for'] = forwardedFor;
+      const peerIp = (req.ip || req.socket.remoteAddress || '127.0.0.1').trim();
+      headers['x-forwarded-for'] = peerIp;
 
       let requestBody: BodyInit | undefined;
       if (hasBody && req.body !== undefined) {

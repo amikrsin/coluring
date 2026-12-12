@@ -8,7 +8,9 @@ import {
   Download,
   Eye,
   FileText,
+  Globe,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   Loader2,
   Printer,
@@ -18,6 +20,13 @@ import {
 } from 'lucide-react';
 import { Locale, PaperSize } from '../types';
 import { TranslationDictionary } from '../i18n/translations';
+import {
+  MATH_LANGUAGE_ORDER,
+  MATH_LOCALES,
+  MathGeneratorFaqItem,
+  getMathLocalePack,
+  isBuiltInMathTitle,
+} from '../data/math-i18n';
 import {
   DEFAULT_MATH_CONFIG,
   GRADE_PRESETS,
@@ -31,43 +40,20 @@ import {
   printMathWorksheet,
   renderMathPageToCanvas,
 } from '../utils/math-worksheet-generator';
+import { getToolsIndexPath } from '../data/tools-index-i18n';
+import { triggerBlobDownload } from '../utils/download-file';
 import { AdSlot } from './AdSlot';
 
-export interface MathGeneratorFaqItem {
-  question: string;
-  answer: string;
-}
-
-export const MATH_GENERATOR_FAQS: MathGeneratorFaqItem[] = [
-  {
-    question: 'Does the Math Worksheet Generator include an Answer Key?',
-    answer:
-      'Yes. Switch to the "Answer Key" tab above the live preview to check every answer instantly, and keep "Include Answer Key as Page 2 in PDF" checked so your downloaded 300 DPI PDF automatically includes both the student worksheet and a matching answer key.',
-  },
-  {
-    question: 'How do the kid-friendly Subtraction and Division rules work?',
-    answer:
-      'Both smart rules are enabled by default. "No negative answers" ensures the first number in every subtraction problem is always greater than or equal to the second number, and "Whole numbers only" generates clean divisible pairs with zero remainders for elementary learners.',
-  },
-  {
-    question: 'Can I mix multiple math operations or customize the number range?',
-    answer:
-      'Yes. Select any combination of Addition (+), Subtraction (−), Multiplication (×), and Division (÷), or tap "Mixed" to balance all four evenly across the page. You can start from Kindergarten through Grade 3+ presets or enter custom Min and Max numbers up to 999.',
-  },
-  {
-    question: 'Are these printable math worksheets free for classrooms and homeschoolers?',
-    answer:
-      'Yes. Every worksheet you generate on Clorzilla is completely free to download and print at 300 DPI in US Letter or A4 format for home practice, tutoring, homeschooling, and classrooms with no sign-up or paywall.',
-  },
-];
+export type { MathGeneratorFaqItem };
+export const MATH_GENERATOR_FAQS: MathGeneratorFaqItem[] = MATH_LOCALES.en.seo.faqs;
 
 const PROBLEM_COUNTS: MathProblemCount[] = [12, 16, 20, 24, 30];
 
-const OPERATION_ITEMS: { id: MathOperation; label: string; symbol: string }[] = [
-  { id: 'add', label: 'Addition', symbol: '+' },
-  { id: 'sub', label: 'Subtraction', symbol: '−' },
-  { id: 'mul', label: 'Multiplication', symbol: '×' },
-  { id: 'div', label: 'Division', symbol: '÷' },
+const OPERATION_ITEMS: { id: MathOperation; symbol: string }[] = [
+  { id: 'add', symbol: '+' },
+  { id: 'sub', symbol: '−' },
+  { id: 'mul', symbol: '×' },
+  { id: 'div', symbol: '÷' },
 ];
 
 interface MathWorksheetGeneratorViewProps {
@@ -76,9 +62,28 @@ interface MathWorksheetGeneratorViewProps {
   paperSize: PaperSize;
   onChangePaperSize: (size: PaperSize) => void;
   onNavigate: (path: string) => void;
+  printSetCount?: number;
+  onOpenPrintSet?: () => void;
 }
 
 type PreviewTab = 'worksheet' | 'answer-key';
+
+function toSafeFilenameSlug(input: string, fallback: string): string {
+  const cleaned = input
+    .trim()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'l')
+    .replace(/ß/g, 'ss')
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'oe')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return cleaned || fallback;
+}
 
 export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProps> = ({
   locale,
@@ -86,11 +91,22 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
   paperSize,
   onChangePaperSize,
   onNavigate,
+  printSetCount = 0,
+  onOpenPrintSet,
 }) => {
-  const [config, setConfig] = useState<MathWorksheetConfig>(() => ({
-    ...DEFAULT_MATH_CONFIG,
-    paperSize,
-  }));
+  const uiPack = getMathLocalePack(locale);
+  const { ui, seo } = uiPack;
+
+  const [config, setConfig] = useState<MathWorksheetConfig>(() => {
+    const initialPack = getMathLocalePack(locale);
+    return {
+      ...DEFAULT_MATH_CONFIG,
+      language: locale,
+      title: initialPack.printed.defaultTitle,
+      paperSize: initialPack.defaultPaperSize,
+    };
+  });
+
   const [minDraft, setMinDraft] = useState(String(DEFAULT_MATH_CONFIG.minNumber));
   const [maxDraft, setMaxDraft] = useState(String(DEFAULT_MATH_CONFIG.maxNumber));
   const [previewTab, setPreviewTab] = useState<PreviewTab>('worksheet');
@@ -99,15 +115,40 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Sync paper format with global header toggle
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const userOverrodePaperRef = useRef(false);
+  const prevLocaleRef = useRef<Locale>(locale);
+  const prevGlobalPaperRef = useRef<PaperSize>(paperSize);
+
+  const applyWorksheetLanguage = (nextLang: Locale) => {
+    const nextPack = getMathLocalePack(nextLang);
+    setConfig((prev) => ({
+      ...prev,
+      language: nextLang,
+      title: isBuiltInMathTitle(prev.title) ? nextPack.printed.defaultTitle : prev.title,
+      paperSize: userOverrodePaperRef.current ? prev.paperSize : nextPack.defaultPaperSize,
+    }));
+  };
+
+  // Auto-sync worksheet language when active route locale changes
   useEffect(() => {
-    setConfig((prev) => (prev.paperSize === paperSize ? prev : { ...prev, paperSize }));
+    if (prevLocaleRef.current !== locale) {
+      prevLocaleRef.current = locale;
+      applyWorksheetLanguage(locale);
+    }
+  }, [locale]);
+
+  // Respect explicit header paper-size toggle changes after mount
+  useEffect(() => {
+    if (prevGlobalPaperRef.current !== paperSize) {
+      prevGlobalPaperRef.current = paperSize;
+      userOverrodePaperRef.current = true;
+      setConfig((prev) => (prev.paperSize === paperSize ? prev : { ...prev, paperSize }));
+    }
   }, [paperSize]);
 
   // Regenerate problems only when mathematical parameters or seed change
-  // (changing title, layout, paper size, or preview tab keeps the exact same problem set!)
   const problems = useMemo(
     () => generateMathProblems(config),
     [
@@ -121,7 +162,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
     ]
   );
 
-  // Render live crisp preview whenever problems, visual layout, paper size, or tab changes
+  // Render live crisp preview whenever problems, visual layout, language, paper size, or tab changes
   useEffect(() => {
     let cancelled = false;
     const draw = () => {
@@ -156,7 +197,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
     setConfig((prev) => {
       const exists = prev.operations.includes(op);
       if (exists) {
-        if (prev.operations.length <= 1) return prev; // Keep at least one active operation
+        if (prev.operations.length <= 1) return prev;
         return { ...prev, operations: prev.operations.filter((item) => item !== op) };
       }
       return { ...prev, operations: [...prev.operations, op] };
@@ -211,15 +252,21 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
   };
 
   const handlePaperSizeSwitch = (nextSize: PaperSize) => {
+    userOverrodePaperRef.current = true;
+    prevGlobalPaperRef.current = nextSize;
     updateConfig('paperSize', nextSize);
     onChangePaperSize(nextSize);
   };
 
   const handleResetDefaults = () => {
+    const activePack = getMathLocalePack(locale);
     const nextSeed = Math.floor(Math.random() * 2147483646) + 1;
+    userOverrodePaperRef.current = false;
     setConfig({
       ...DEFAULT_MATH_CONFIG,
-      paperSize,
+      language: locale,
+      title: activePack.printed.defaultTitle,
+      paperSize: activePack.defaultPaperSize,
       seed: nextSeed,
     });
     setMinDraft(String(DEFAULT_MATH_CONFIG.minNumber));
@@ -232,21 +279,10 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
     setDownloadingPdf(true);
     try {
       const pdfBytes = await generateMathPdfBytes(problems, config);
-      const safeSlug = (config.title.trim() || 'math-practice-worksheet')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60);
-      const fileName = `clorzilla-${safeSlug || 'math-worksheet'}-${config.problemCount}q-${config.paperSize}.pdf`;
+      const safeSlug = toSafeFilenameSlug(config.title, 'math-practice-worksheet');
+      const fileName = `clorzilla-${safeSlug}-${config.problemCount}q-${config.paperSize}.pdf`;
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      triggerBlobDownload(blob, fileName);
     } catch {
       // Ignore transient browser download errors
     } finally {
@@ -260,21 +296,10 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
     try {
       const showAnswerKey = previewTab === 'answer-key';
       const blob = await generateMathPngBlob(problems, config, showAnswerKey);
-      const safeSlug = (config.title.trim() || 'math-practice-worksheet')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60);
+      const safeSlug = toSafeFilenameSlug(config.title, 'math-worksheet');
       const viewSuffix = showAnswerKey ? 'answer-key' : 'worksheet';
-      const fileName = `clorzilla-${safeSlug || 'math'}-${viewSuffix}.png`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const fileName = `clorzilla-${safeSlug}-${viewSuffix}.png`;
+      triggerBlobDownload(blob, fileName);
     } catch {
       // Ignore transient canvas export errors
     } finally {
@@ -305,26 +330,35 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
 
   const hasSub = config.operations.includes('sub');
   const hasDiv = config.operations.includes('div');
+  const worksheetPack = getMathLocalePack(config.language);
+
+  const toolsIndexHref = getToolsIndexPath(locale);
 
   return (
-    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-24 md:pb-8">
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4"
+        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4 min-w-0"
       >
         <a
           href={`/${locale}/`}
           onClick={(e) => handleAnchorNav(e, `/${locale}/`)}
-          className="hover:text-[#E63946] transition-colors"
+          className="hover:text-[#E63946] transition-colors shrink-0"
         >
-          Home
+          {ui.breadcrumbHome}
         </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <span className="text-[#475569] dark:text-slate-300">Tools</span>
+        <a
+          href={toolsIndexHref}
+          onClick={(e) => handleAnchorNav(e, toolsIndexHref)}
+          className="text-[#475569] dark:text-slate-300 hover:text-[#E63946] transition-colors shrink-0"
+        >
+          {ui.breadcrumbTools}
+        </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         <span className="text-[#0F1E36] dark:text-white font-bold truncate">
-          Math Worksheet Generator
+          {ui.breadcrumbCurrent}
         </span>
       </nav>
 
@@ -332,11 +366,10 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
       <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="max-w-2xl">
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#0F1E36] dark:text-white leading-tight">
-            Math Worksheet Generator
+            {ui.h1}
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed">
-            Build custom addition, subtraction, multiplication, division, and mixed practice
-            sheets with matching answer keys. Free 300 DPI PDFs in US Letter or A4.
+            {ui.subtitle}
           </p>
         </div>
 
@@ -346,23 +379,23 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
           className="self-start sm:self-auto h-9 px-3 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2A9D8F] text-xs font-bold text-[#475569] dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Defaults</span>
+          <span>{ui.resetDefaults}</span>
         </button>
       </header>
 
-      {/* Main Responsive Grid: Live Preview Left (7-8 cols) + Settings Panel Right (4-5 cols) */}
+      {/* Main Responsive Grid */}
       <section
-        aria-label="Math worksheet generator studio"
+        aria-label={ui.studioAria}
         className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-7 items-start"
       >
-        {/* LEFT COLUMN (7–8 cols): Live A4 / US Letter Preview with Worksheet & Answer Key Tabs */}
+        {/* LEFT COLUMN (7–8 cols): Live A4 / US Letter Preview */}
         <div className="md:col-span-7 lg:col-span-8 md:sticky md:top-20">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-3 sm:p-5 paper-card-shadow">
             {/* Top Preview Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 mb-3 border-b border-[#F1F5F9] dark:border-slate-800">
               <div
                 role="tablist"
-                aria-label="Worksheet preview view"
+                aria-label={ui.studioAria}
                 className="inline-flex items-center rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 p-1 gap-1"
               >
                 <button
@@ -377,7 +410,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span>Worksheet</span>
+                  <span>{ui.tabWorksheet}</span>
                 </button>
                 <button
                   type="button"
@@ -391,7 +424,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>Answer Key</span>
+                  <span>{ui.tabAnswerKey}</span>
                 </button>
               </div>
 
@@ -399,7 +432,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
                 <span className="tabular-nums">
                   {config.paperSize === 'a4' ? 'A4' : t.pack.usLetter} · 300 DPI ·{' '}
-                  {problems.length} problems
+                  {problems.length} {ui.problemsUnit}
                 </span>
               </div>
             </div>
@@ -409,17 +442,17 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
               <canvas
                 ref={canvasRef}
                 aria-label={
-                  previewTab === 'answer-key'
-                    ? 'Printable math worksheet answer key preview'
-                    : 'Printable math worksheet preview'
+                  previewTab === 'answer-key' ? ui.previewAriaAnswerKey : ui.previewAriaWorksheet
                 }
-                className="block max-w-full w-auto h-auto max-h-[48vh] sm:max-h-[58vh] md:max-h-[78vh] bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]"
+                className={`block max-w-full w-auto h-auto max-h-[48vh] sm:max-h-[58vh] ${
+                  printSetCount > 0 ? 'md:max-h-[64vh] xl:max-h-[68vh]' : 'md:max-h-[78vh]'
+                } bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]`}
               />
             </div>
           </div>
         </div>
 
-        {/* RIGHT COLUMN (4–5 cols): Clean Settings Panel (Collapsible on Mobile < 768px) */}
+        {/* RIGHT COLUMN (4–5 cols): Clean Settings Panel */}
         <div className="md:col-span-5 lg:col-span-4">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 paper-card-shadow overflow-hidden">
             {/* Panel Header: Collapsible Toggle on Mobile, Static Heading on Desktop */}
@@ -431,7 +464,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
             >
               <span className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Sliders className="w-4 h-4 text-[#2A9D8F]" />
-                <span>Worksheet Settings</span>
+                <span>{ui.settingsHeading}</span>
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-[#64748B] transition-transform ${
@@ -443,7 +476,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
             <div className="hidden md:flex items-center justify-between px-5 py-3.5 bg-[#FAF8F5] dark:bg-slate-800/50 border-b border-[#E2E8F0] dark:border-slate-800">
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Calculator className="w-4 h-4 text-[#2A9D8F]" />
-                <span>Worksheet Settings</span>
+                <span>{ui.settingsHeading}</span>
               </div>
               <span className="text-xs font-bold text-[#64748B] dark:text-slate-400 tabular-nums">
                 {config.minNumber}–{config.maxNumber}
@@ -452,6 +485,29 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
 
             <div className={mobileSettingsOpen ? 'block' : 'hidden md:block'}>
               <div className="p-4 sm:p-5 space-y-4">
+                {/* 0. Worksheet Language Selector */}
+                <div>
+                  <label
+                    htmlFor="math-language-select"
+                    className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[#2A9D8F]" />
+                    <span>{ui.worksheetLanguageLabel}</span>
+                  </label>
+                  <select
+                    id="math-language-select"
+                    value={config.language}
+                    onChange={(e) => applyWorksheetLanguage(e.target.value as Locale)}
+                    className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-bold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] cursor-pointer"
+                  >
+                    {MATH_LANGUAGE_ORDER.map((langCode) => (
+                      <option key={langCode} value={langCode}>
+                        {MATH_LOCALES[langCode].nativeName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* 1. Worksheet Title + Name, Date & Score Toggle */}
                 <div className="space-y-2.5">
                   <div>
@@ -459,7 +515,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                       htmlFor="math-title-input"
                       className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
                     >
-                      Worksheet Title
+                      {ui.worksheetTitleLabel}
                     </label>
                     <input
                       id="math-title-input"
@@ -467,7 +523,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                       maxLength={80}
                       value={config.title}
                       onChange={(e) => updateConfig('title', e.target.value)}
-                      placeholder="Math Practice Worksheet"
+                      placeholder={worksheetPack.printed.defaultTitle}
                       className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
                     />
                   </div>
@@ -480,7 +536,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                       className="mt-0.5 w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F] shrink-0"
                     />
                     <span className="tabular-nums">
-                      Add Name, Date &amp; Score lines (___ / {config.problemCount})
+                      {ui.showNameDateScorePrefix} (___ / {config.problemCount})
                     </span>
                   </label>
                 </div>
@@ -489,10 +545,10 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                     <span className="text-xs font-extrabold text-[#0F1E36] dark:text-slate-200">
-                      Math Operations
+                      {ui.operationsLabel}
                     </span>
                     <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
-                      Select one or more
+                      {ui.operationsHint}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-1.5">
@@ -510,7 +566,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                               : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F]'
                           }`}
                         >
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{ui.operations[item.id]}</span>
                           <span
                             className={`w-6 h-6 rounded-lg flex items-center justify-center text-sm font-black shrink-0 ${
                               active
@@ -533,7 +589,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                           : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F]'
                       }`}
                     >
-                      <span>Mixed (+ − × ÷ All Four)</span>
+                      <span>{ui.mixedLabel}</span>
                     </button>
                   </div>
                 </div>
@@ -541,7 +597,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 {/* 3. Quick Grade / Range Presets + Custom Min / Max */}
                 <div className="space-y-2.5">
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200">
-                    Grade Level &amp; Number Range
+                    {ui.gradeRangeLabel}
                   </span>
 
                   <div className="grid grid-cols-2 gap-1.5">
@@ -561,14 +617,14 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                           }`}
                         >
                           <div className="text-xs font-extrabold leading-tight truncate">
-                            {preset.label}
+                            {ui.gradePresets[preset.id]}
                           </div>
                           <div
                             className={`text-[11px] font-semibold mt-0.5 tabular-nums truncate ${
                               active ? 'text-slate-300' : 'text-[#64748B] dark:text-slate-400'
                             }`}
                           >
-                            Numbers {preset.rangeLabel}
+                            {ui.numbersPrefix} {preset.rangeLabel}
                           </div>
                         </button>
                       );
@@ -581,7 +637,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                         htmlFor="math-min-input"
                         className="block text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1"
                       >
-                        Min Number
+                        {ui.minNumberLabel}
                       </label>
                       <input
                         id="math-min-input"
@@ -600,7 +656,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                         htmlFor="math-max-input"
                         className="block text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1"
                       >
-                        Max Number
+                        {ui.maxNumberLabel}
                       </label>
                       <input
                         id="math-max-input"
@@ -620,7 +676,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 {/* 4. Smart Kid-Friendly Rules (Default ON) */}
                 <div className="rounded-xl bg-[#FAF8F5] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700/80 p-3 space-y-2.5">
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200">
-                    Kid-Friendly Rules
+                    {ui.kidFriendlyRulesLabel}
                   </span>
 
                   <label
@@ -637,8 +693,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                       className="mt-0.5 w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F] shrink-0"
                     />
                     <span>
-                      <strong className="font-extrabold">Subtraction:</strong> No negative
-                      answers (top number ≥ bottom number)
+                      <strong className="font-extrabold">{ui.ruleSubTitle}</strong> {ui.ruleSubDesc}
                     </span>
                   </label>
 
@@ -656,8 +711,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                       className="mt-0.5 w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F] shrink-0"
                     />
                     <span>
-                      <strong className="font-extrabold">Division:</strong> Whole numbers only
-                      (no remainders)
+                      <strong className="font-extrabold">{ui.ruleDivTitle}</strong> {ui.ruleDivDesc}
                     </span>
                   </label>
                 </div>
@@ -665,11 +719,11 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 {/* 5. Problem Count Selector */}
                 <div>
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                    Problem Count
+                    {ui.problemCountLabel}
                   </span>
                   <div
                     role="group"
-                    aria-label="Number of problems"
+                    aria-label={ui.problemCountLabel}
                     className="grid grid-cols-5 gap-1.5"
                   >
                     {PROBLEM_COUNTS.map((cnt) => {
@@ -696,17 +750,17 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                 {/* 6. Problem Layout Toggle: Vertical vs Horizontal */}
                 <div>
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                    Problem Layout
+                    {ui.problemLayoutLabel}
                   </span>
                   <div
                     role="group"
-                    aria-label="Problem layout"
+                    aria-label={ui.problemLayoutLabel}
                     className="grid grid-cols-2 bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
                   >
                     {(
                       [
-                        { id: 'vertical', label: 'Vertical', icon: LayoutGrid },
-                        { id: 'horizontal', label: 'Horizontal', icon: AlignJustify },
+                        { id: 'vertical', label: ui.layoutVertical, icon: LayoutGrid },
+                        { id: 'horizontal', label: ui.layoutHorizontal, icon: AlignJustify },
                       ] as {
                         id: MathProblemLayout;
                         label: string;
@@ -721,14 +775,14 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                           type="button"
                           aria-pressed={active}
                           onClick={() => updateConfig('layout', opt.id)}
-                          className={`min-w-0 h-10 px-1.5 rounded-lg text-[11px] lg:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`min-w-0 h-10 px-1.5 rounded-lg text-[11px] lg:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap truncate ${
                             active
                               ? 'bg-[#0F1E36] text-white shadow-xs'
                               : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5 shrink-0" />
-                          <span>{opt.label}</span>
+                          <span className="truncate">{opt.label}</span>
                         </button>
                       );
                     })}
@@ -742,7 +796,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                   className="w-full h-11 px-4 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] active:scale-[0.99] text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4 shrink-0" />
-                  <span>Generate New Problems</span>
+                  <span>{ui.generateNewProblems}</span>
                 </button>
               </div>
 
@@ -750,11 +804,11 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
               <div className="px-4 sm:px-5 py-4 bg-[#FAF8F5] dark:bg-slate-800/40 border-t border-[#E2E8F0] dark:border-slate-800 space-y-3">
                 <div>
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                    Paper Format
+                    {ui.paperFormatLabel}
                   </span>
                   <div
                     role="group"
-                    aria-label="Paper format"
+                    aria-label={ui.paperFormatLabel}
                     className="grid grid-cols-2 bg-white dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
                   >
                     <button
@@ -791,7 +845,7 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                     onChange={(e) => updateConfig('includeAnswerKey', e.target.checked)}
                     className="w-4 h-4 rounded border-[#CBD5E1] text-[#E63946] focus:ring-[#E63946] cursor-pointer accent-[#E63946]"
                   />
-                  <span>Include Answer Key as Page 2 in PDF</span>
+                  <span>{ui.includeAnswerKeyLabel}</span>
                 </label>
 
                 <div className="hidden md:flex flex-col gap-2 pt-0.5">
@@ -804,13 +858,14 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                     {downloadingPdf ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        <span>Building 300 DPI PDF...</span>
+                        <span>{ui.buildingPdfLabel}</span>
                       </>
                     ) : (
                       <>
                         <Download className="w-4 h-4 shrink-0" />
                         <span>
-                          Download Free PDF ({config.paperSize === 'a4' ? 'A4' : t.pack.usLetter})
+                          {ui.downloadPdfLabel} (
+                          {config.paperSize === 'a4' ? 'A4' : t.pack.usLetter})
                         </span>
                       </>
                     )}
@@ -825,12 +880,12 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                     {downloadingPng ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        <span>Saving 300 DPI PNG...</span>
+                        <span>{ui.savingPngLabel}</span>
                       </>
                     ) : (
                       <>
                         <ImageIcon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                        <span>Download Page Image (PNG)</span>
+                        <span>{ui.downloadPngLabel}</span>
                       </>
                     )}
                   </button>
@@ -844,12 +899,12 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
                     {printing ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-                        <span>Preparing Print...</span>
+                        <span>{ui.preparingPrintLabel}</span>
                       </>
                     ) : (
                       <>
                         <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
-                        <span>Print Worksheet</span>
+                        <span>{ui.printLabel}</span>
                       </>
                     )}
                   </button>
@@ -865,48 +920,26 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
         <AdSlot slotId="math-generator-below-tool" format="leaderboard" />
       </div>
 
-      {/* SEO Editorial Guide (~200 words) + 4-Question FAQ */}
+      {/* Localized SEO Editorial Guide + 4-Question FAQ */}
       <section className="mt-8 sm:mt-12 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
         <article className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white">
-            How to Use This Free Math Worksheet Generator
+            {ui.guideHeading}
           </h2>
           <div className="mt-3 space-y-3 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-            <p>
-              Creating fresh, classroom-ready math drills takes seconds. Begin by choosing one or
-              more operations—<strong>Addition (+)</strong>, <strong>Subtraction (−)</strong>,{' '}
-              <strong>Multiplication (×)</strong>, <strong>Division (÷)</strong>, or{' '}
-              <strong>Mixed</strong>—and pick a grade preset. Use <strong>Kindergarten (1–10)</strong>{' '}
-              for early number sense, <strong>Grade 1 (1–20)</strong> for mental facts,{' '}
-              <strong>Grade 2 (1–50)</strong> for two-digit regrouping, or{' '}
-              <strong>Grade 3+ (1–100)</strong> for fluency practice, or enter custom Min and Max
-              numbers.
-            </p>
-            <p>
-              Keep our smart <strong>Kid-Friendly Rules</strong> switched on so subtraction never
-              produces negative answers and division generates clean whole-number quotients without
-              remainders. Choose <strong>12 to 30 problems</strong> and switch between{' '}
-              <strong>Vertical</strong> stacked problems for carrying and borrowing or{' '}
-              <strong>Horizontal</strong> inline equations with neat answer boxes. Click{' '}
-              <strong>Generate New Problems</strong> anytime to shuffle a unique, duplicate-free
-              sheet.
-            </p>
-            <p>
-              For crisp home or classroom printing, select <strong>US Letter</strong> or{' '}
-              <strong>A4</strong>, leave <em>Include Answer Key as Page 2 in PDF</em> checked for
-              fast grading, and print at <strong>100% / Actual Size</strong> on standard 20–24 lb
-              paper so kids have comfortable writing room below every problem.
-            </p>
+            {ui.guideParagraphs.map((paragraph, idx) => (
+              <p key={idx}>{paragraph}</p>
+            ))}
           </div>
         </article>
 
-        {/* 4-Question FAQ Accordion (mirrors FAQPage JSON-LD schema) */}
+        {/* Localized 4-Question FAQ Accordion */}
         <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white mb-4">
-            Frequently Asked Questions
+            {ui.faqHeading}
           </h2>
           <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800">
-            {MATH_GENERATOR_FAQS.map((faq, idx) => {
+            {seo.faqs.map((faq, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
                 <div key={faq.question} className="py-3 first:pt-0 last:pb-0">
@@ -937,55 +970,86 @@ export const MathWorksheetGeneratorView: React.FC<MathWorksheetGeneratorViewProp
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Action Bar (< 768px): New + Download PDF + PNG */}
+      {/* Mobile Sticky Bottom Action Bar (< 768px): [Print Set] + New + Download PDF + PNG + Print */}
       <div
         role="region"
-        aria-label="Math worksheet export actions"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        aria-label={ui.mobileRegionAria}
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-2.5 sm:px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       >
         <div className="max-w-[540px] mx-auto flex items-center gap-1.5">
+          {printSetCount > 0 && onOpenPrintSet && (
+            <button
+              type="button"
+              aria-label={`${t.printTray.title} (${printSetCount})`}
+              title={`${t.printTray.title} (${printSetCount})`}
+              onClick={onOpenPrintSet}
+              className="shrink-0 relative w-11 h-11 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F1E36] dark:text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-[#E63946]" />
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E63946] text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                {printSetCount}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
-            aria-label="Generate new math problems"
+            aria-label={ui.mobileAriaNew}
             onClick={handleGenerateNewProblems}
-            className="shrink-0 h-11 px-3 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap"
+            className="shrink-0 h-11 px-2.5 sm:px-3 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            <span>New</span>
+            <span>{ui.mobileNew}</span>
           </button>
 
           <button
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-2 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Building PDF...</span>
+                <span className="truncate">{ui.mobileBuildingPdf}</span>
               </>
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Download PDF</span>
+                <span className="truncate">{ui.mobileDownloadPdf}</span>
               </>
             )}
           </button>
 
           <button
             type="button"
-            aria-label="Download PNG image"
+            aria-label={ui.mobileAriaPng}
             disabled={downloadingPng}
             onClick={handleDownloadPng}
-            className="shrink-0 h-11 px-3 sm:px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="shrink-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPng ? (
               <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
             ) : (
               <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
             )}
-            <span>PNG</span>
+            <span>{ui.mobilePng}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={ui.printLabel}
+            title={ui.printLabel}
+            disabled={printing}
+            onClick={handlePrint}
+            className="shrink-0 h-11 w-11 sm:w-auto sm:px-3 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-65 text-[#0F1E36] dark:text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {printing ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#E63946] shrink-0" />
+            ) : (
+              <Printer className="w-4 h-4 text-[#0F1E36] dark:text-[#FFB703] shrink-0" />
+            )}
+            <span className="hidden sm:inline">{ui.printLabel}</span>
           </button>
         </div>
       </div>

@@ -1,4 +1,8 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
+import { Locale } from '../types';
+import { getLinedPaperLocalePack } from '../data/lined-paper-i18n';
+import { truncateToMaxWidth } from './canvas-text';
+import { canvasToPngBlob, clampCanvasDimensions } from './download-file';
 
 export type LinedPaperTemplateId =
   | 'wide-ruled'
@@ -16,6 +20,7 @@ export type LinedPaperOrientation = 'portrait' | 'landscape';
 export type LinedPageCount = 1 | 2 | 3 | 5 | 10;
 
 export interface LinedPaperConfig {
+  language: Locale;
   template: LinedPaperTemplateId;
   paperSize: LinedPaperSize;
   orientation: LinedPaperOrientation;
@@ -187,6 +192,7 @@ export function getTemplateMeta(id: LinedPaperTemplateId): LinedPaperTemplateMet
 }
 
 export const DEFAULT_LINED_PAPER_CONFIG: LinedPaperConfig = {
+  language: 'en',
   template: 'wide-ruled',
   paperSize: 'letter',
   orientation: 'portrait',
@@ -276,7 +282,8 @@ interface VectorPageDrawer {
     sizePt: number,
     colorHex: string,
     align: 'left' | 'center' | 'right',
-    bold?: boolean
+    bold?: boolean,
+    maxWidthMm?: number
   ): void;
 }
 
@@ -298,14 +305,126 @@ function parseHexToRgb01(hex: string): { r: number; g: number; b: number } {
   };
 }
 
-function sanitizePdfText(input: string): string {
+function isWinAnsiSafe(input: string): boolean {
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    const isAscii = code >= 0x20 && code <= 0x7e;
+    const isLatin1 = code >= 0xa0 && code <= 0xff;
+    if (!isAscii && !isLatin1) return false;
+  }
+  return true;
+}
+
+function sanitizePdfTextFallback(input: string): string {
   return input
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/\u2022/g, '*')
     .replace(/\u00A0/g, ' ')
-    .replace(/[^\x20-\x7E\xA1-\xFF]/g, '');
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'OE')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+}
+
+interface RasterizedPdfText {
+  pngBytes: Uint8Array;
+  widthPt: number;
+  heightPt: number;
+  baselineFromBottomPt: number;
+}
+
+function truncatePdfFontText(
+  font: PDFFont,
+  text: string,
+  sizePt: number,
+  maxWidthPt?: number
+): string {
+  const trimmed = text.trim();
+  if (!trimmed || !maxWidthPt || maxWidthPt <= 0) return trimmed;
+  if (font.widthOfTextAtSize(trimmed, sizePt) <= maxWidthPt) return trimmed;
+  const ellipsis = '...';
+  const ellipsisW = font.widthOfTextAtSize(ellipsis, sizePt);
+  if (ellipsisW >= maxWidthPt) return ellipsis;
+  const chars = Array.from(trimmed);
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    const slice = chars.slice(0, mid).join('').trimEnd();
+    if (font.widthOfTextAtSize(slice, sizePt) + ellipsisW <= maxWidthPt) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return `${chars.slice(0, low).join('').trimEnd()}${ellipsis}`;
+}
+
+async function renderUnicodeTextToPng(
+  text: string,
+  sizePt: number,
+  colorHex: string,
+  bold: boolean,
+  maxWidthPt?: number
+): Promise<RasterizedPdfText | null> {
+  if (typeof document === 'undefined') return null;
+  const pxPerPt = 300 / 72; // Crisp 300 DPI text overlay
+  const fontPx = Math.max(12, sizePt * pxPerPt);
+  const fontSpec = `${bold ? 700 : 500} ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.font = fontSpec;
+  const fittedText =
+    maxWidthPt && maxWidthPt > 0
+      ? truncateToMaxWidth(ctx, text, maxWidthPt * pxPerPt)
+      : text;
+  if (!fittedText) return null;
+
+  const metrics = ctx.measureText(fittedText);
+  const padPx = Math.ceil(fontPx * 0.25);
+  const ascentPx = Math.ceil(
+    metrics.actualBoundingBoxAscent > 0 ? metrics.actualBoundingBoxAscent : fontPx * 0.85
+  );
+  const descentPx = Math.ceil(
+    metrics.actualBoundingBoxDescent > 0 ? metrics.actualBoundingBoxDescent : fontPx * 0.28
+  );
+  const textW = Math.ceil(metrics.width);
+  if (textW <= 0) return null;
+
+  const canvasW = textW + padPx * 2;
+  const canvasH = ascentPx + descentPx + padPx * 2;
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+
+  ctx.font = fontSpec;
+  ctx.fillStyle = colorHex;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const baselineY = padPx + ascentPx;
+  ctx.fillText(fittedText, padPx, baselineY);
+
+  try {
+    const blob = await canvasToPngBlob(canvas);
+    const pngBytes = new Uint8Array(await blob.arrayBuffer());
+
+    return {
+      pngBytes,
+      widthPt: canvasW / pxPerPt,
+      heightPt: canvasH / pxPerPt,
+      baselineFromBottomPt: (canvasH - baselineY) / pxPerPt,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
@@ -330,16 +449,20 @@ function drawLinedPaperGeometry(
   const hasFooterContent = Boolean(config.footerText.trim() || config.includePageNumbers);
 
   const sidePad = 12; // 12mm outer print-safe padding for framed/header elements
+  const printableW = Math.max(40, W - sidePad * 2);
   const topHeaderY = 12.5;
   const bottomFooterY = H - 8.5;
 
-  // 1. Optional Custom Left / Right Headers
+  // 1. Optional Custom Left / Right Headers (each strictly constrained < 48% when both exist so they never collide)
   if (hasCustomHeader) {
-    if (config.leftHeader.trim()) {
-      drawer.text(config.leftHeader.trim(), sidePad, topHeaderY, 10, '#1E293B', 'left', true);
+    const leftText = config.leftHeader.trim();
+    const rightText = config.rightHeader.trim();
+    const headerMaxW = leftText && rightText ? printableW * 0.46 : printableW;
+    if (leftText) {
+      drawer.text(leftText, sidePad, topHeaderY, 10, '#1E293B', 'left', true, headerMaxW);
     }
-    if (config.rightHeader.trim()) {
-      drawer.text(config.rightHeader.trim(), W - sidePad, topHeaderY, 10, '#1E293B', 'right', true);
+    if (rightText) {
+      drawer.text(rightText, W - sidePad, topHeaderY, 10, '#1E293B', 'right', true, headerMaxW);
     }
   }
 
@@ -469,9 +592,11 @@ function drawLinedPaperGeometry(
     // Summary divider
     drawer.line(frameX, summaryTop, frameX + frameW, summaryTop, marginColor, 0.45);
 
-    // Header sub-labels (when no custom header occupies the box, give classic Topic / Course prompts)
-    drawer.text('TOPIC / OBJECTIVE', frameX + 3, headerTop + 5.2, 7.5, '#64748B', 'left', true);
-    drawer.text('CLASS / DATE', frameX + frameW * 0.68, headerTop + 5.2, 7.5, '#64748B', 'left', true);
+    const printed = getLinedPaperLocalePack(config.language || 'en').printed;
+
+    // Header sub-labels (when no custom header occupies the box, give localized Topic / Course prompts)
+    drawer.text(printed.cornellTopicLabel, frameX + 3, headerTop + 5.2, 7.5, '#64748B', 'left', true);
+    drawer.text(printed.cornellClassDateLabel, frameX + frameW * 0.68, headerTop + 5.2, 7.5, '#64748B', 'left', true);
     drawer.line(
       frameX + frameW * 0.65,
       headerTop,
@@ -488,10 +613,10 @@ function drawLinedPaperGeometry(
       marginX > 0 ? Math.max(frameX + 20, Math.min(frameX + frameW * 0.5, marginX)) : 0;
     if (cueX > 0) {
       drawer.line(cueX, headerBottom, cueX, summaryTop, marginColor, 0.45);
-      drawer.text('CUES & QUESTIONS', frameX + 3, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
-      drawer.text('NOTES', cueX + 3.5, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
+      drawer.text(printed.cornellCuesLabel, frameX + 3, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
+      drawer.text(printed.cornellNotesLabel, cueX + 3.5, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
     } else {
-      drawer.text('NOTES', frameX + 3, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
+      drawer.text(printed.cornellNotesLabel, frameX + 3, headerBottom + 5.2, 7.2, '#64748B', 'left', true);
     }
 
     // Ruled lines inside Notes area
@@ -501,7 +626,7 @@ function drawLinedPaperGeometry(
     }
 
     // Summary box label + ruled lines
-    drawer.text('SUMMARY', frameX + 3, summaryTop + 5.2, 7.5, '#64748B', 'left', true);
+    drawer.text(printed.cornellSummaryLabel, frameX + 3, summaryTop + 5.2, 7.5, '#64748B', 'left', true);
     for (let y = summaryTop + Math.max(9.5, spacing); y < frameBottom - 1.5; y += spacing) {
       drawer.line(frameX, y, frameX + frameW, y, lineColor, 0.24);
     }
@@ -544,13 +669,14 @@ function drawLinedPaperGeometry(
     const gridH = rows * spacing;
     const startX = (W - gridW) / 2;
 
+    const printed = getLinedPaperLocalePack(config.language || 'en').printed;
     // Classic engineering pad top 3-box title strip
     drawer.rect(startX, topY, gridW, headerBandH, marginColor, 0.45);
     drawer.line(startX + gridW * 0.25, topY, startX + gridW * 0.25, gridTop, marginColor, 0.35);
     drawer.line(startX + gridW * 0.78, topY, startX + gridW * 0.78, gridTop, marginColor, 0.35);
-    drawer.text('DATE', startX + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
-    drawer.text('PROJECT / SUBJECT', startX + gridW * 0.25 + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
-    drawer.text('SHEET', startX + gridW * 0.78 + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
+    drawer.text(printed.engDateLabel, startX + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
+    drawer.text(printed.engProjectLabel, startX + gridW * 0.25 + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
+    drawer.text(printed.engSheetLabel, startX + gridW * 0.78 + 2.5, topY + 4.2, 6.5, marginColor, 'left', true);
 
     // Engineering grid (minor lines + bold 5-square major grid lines)
     for (let c = 0; c <= cols; c++) {
@@ -590,13 +716,25 @@ function drawLinedPaperGeometry(
     }
   }
 
-  // 3. Optional Footer Text & Page Numbers
+  // 3. Optional Footer Text & Page Numbers (reserve dedicated right column for "Page X of Y" to prevent overlap)
+  const printedFooter = getLinedPaperLocalePack(config.language || 'en').printed;
+  const pageNumReserveMm = config.includePageNumbers ? 36 : 0;
+  const footerMaxW = Math.max(30, printableW - pageNumReserveMm);
   if (config.footerText.trim()) {
-    drawer.text(config.footerText.trim(), sidePad, bottomFooterY, 8.5, '#64748B', 'left', false);
+    drawer.text(
+      config.footerText.trim(),
+      sidePad,
+      bottomFooterY,
+      8.5,
+      '#64748B',
+      'left',
+      false,
+      footerMaxW
+    );
   }
   if (config.includePageNumbers) {
-    const pageLabel = `Page ${pageNumber} of ${totalPages}`;
-    drawer.text(pageLabel, W - sidePad, bottomFooterY, 8.5, '#64748B', 'right', false);
+    const pageLabel = printedFooter.pageOf(pageNumber, totalPages);
+    drawer.text(pageLabel, W - sidePad, bottomFooterY, 8.5, '#64748B', 'right', false, 32);
   }
 }
 
@@ -613,10 +751,12 @@ export function renderLinedPaperToCanvas(
 ): void {
   const dims = getPhysicalPaperDimensions(config.paperSize, config.orientation);
   const longSideMm = Math.max(dims.widthMm, dims.heightMm);
-  const pxPerMm = targetLongSidePx / longSideMm;
+  const rawPxPerMm = targetLongSidePx / longSideMm;
 
-  const w = Math.round(dims.widthMm * pxPerMm);
-  const h = Math.round(dims.heightMm * pxPerMm);
+  const rawW = Math.round(dims.widthMm * rawPxPerMm);
+  const rawH = Math.round(dims.heightMm * rawPxPerMm);
+  const { width: w, height: h } = clampCanvasDimensions(rawW, rawH);
+  const pxPerMm = w / dims.widthMm;
 
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
@@ -679,14 +819,22 @@ export function renderLinedPaperToCanvas(
       ctx.fill();
       ctx.restore();
     },
-    text(value, xMm, yMm, sizePt, colorHex, align, bold = false) {
+    text(value, xMm, yMm, sizePt, colorHex, align, bold = false, maxWidthMm) {
+      const trimmed = value.trim();
+      if (!trimmed) return;
       ctx.save();
       const fontPx = Math.max(8, ptToPx(sizePt));
       ctx.font = `${bold ? 700 : 500} ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.fillStyle = colorHex;
       ctx.textAlign = align;
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(value, mmToPx(xMm), mmToPx(yMm));
+      const fitted =
+        maxWidthMm && maxWidthMm > 0
+          ? truncateToMaxWidth(ctx, trimmed, mmToPx(maxWidthMm))
+          : trimmed;
+      if (fitted) {
+        ctx.fillText(fitted, mmToPx(xMm), mmToPx(yMm));
+      }
       ctx.restore();
     },
   };
@@ -698,27 +846,51 @@ export function renderLinedPaperToCanvas(
 /**
  * Generates a true vector, ruler-exact multi-page PDF using pdf-lib native vector primitives.
  * Printing at "Actual Size / 100%" matches physical millimeter ruler measurements exactly.
+ * Non-WinAnsi Latin-Extended Unicode text (e.g. Polish Ą Ć Ę Ł Ń Ó Ś Ź Ż, French Œ) is rendered
+ * via transparent 300 DPI canvas overlays so every diacritic stays razor-sharp with zero missing glyphs.
  */
 export async function generateLinedPaperPdfBytes(
   config: LinedPaperConfig
 ): Promise<Uint8Array> {
+  if (typeof document !== 'undefined' && 'fonts' in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Ignore font readiness rejections
+    }
+  }
+
   const dims = getPhysicalPaperDimensions(config.paperSize, config.orientation);
-  const templateMeta = getTemplateMeta(config.template);
+  const langPack = getLinedPaperLocalePack(config.language || 'en');
+  const localizedTemplateLabel = langPack.templates[config.template]?.label || getTemplateMeta(config.template).label;
+
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(`${templateMeta.label} (${dims.label})`);
+  pdfDoc.setTitle(`${localizedTemplateLabel} (${dims.label})`);
   pdfDoc.setAuthor('Clorzilla (clorzilla.com)');
-  pdfDoc.setSubject('Free Printable Ruler-Accurate Lined Paper PDF');
-  pdfDoc.setCreator('Clorzilla Lined Paper Generator');
+  pdfDoc.setSubject(langPack.printed.pdfSubject);
+  pdfDoc.setCreator(langPack.printed.pdfCreator);
 
   const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   const totalPages = Math.max(1, Math.min(10, config.pageCount));
 
+  interface DeferredUnicodeText {
+    value: string;
+    xMm: number;
+    yMm: number;
+    sizePt: number;
+    colorHex: string;
+    align: 'left' | 'center' | 'right';
+    bold: boolean;
+    maxWidthMm?: number;
+  }
+
   for (let p = 1; p <= totalPages; p++) {
     const page = pdfDoc.addPage([dims.widthPt, dims.heightPt]);
     const mmToPt = (mm: number) => mm * PT_PER_MM;
     const toPdfY = (topDownMm: number) => dims.heightPt - topDownMm * PT_PER_MM;
+    const deferredUnicode: DeferredUnicodeText[] = [];
 
     const drawer: VectorPageDrawer = {
       line(x1, y1, x2, y2, colorHex, widthMm, dashMm, opacity = 1) {
@@ -754,17 +926,36 @@ export async function generateLinedPaperPdfBytes(
           opacity,
         });
       },
-      text(value, xMm, yMm, sizePt, colorHex, align, bold = false) {
-        const safeText = sanitizePdfText(value);
-        if (!safeText) return;
+      text(value, xMm, yMm, sizePt, colorHex, align, bold = false, maxWidthMm) {
+        const trimmed = value.trim();
+        if (!trimmed) return;
+
+        if (!isWinAnsiSafe(trimmed)) {
+          deferredUnicode.push({
+            value: trimmed,
+            xMm,
+            yMm,
+            sizePt,
+            colorHex,
+            align,
+            bold,
+            maxWidthMm,
+          });
+          return;
+        }
+
         const font = bold ? boldFont : regularFont;
+        const maxWidthPt = maxWidthMm ? mmToPt(maxWidthMm) : undefined;
+        const fitted = truncatePdfFontText(font, trimmed, sizePt, maxWidthPt);
+        if (!fitted) return;
+
         const c = parseHexToRgb01(colorHex);
-        const textWidth = font.widthOfTextAtSize(safeText, sizePt);
+        const textWidth = font.widthOfTextAtSize(fitted, sizePt);
         let drawX = mmToPt(xMm);
         if (align === 'right') drawX -= textWidth;
         else if (align === 'center') drawX -= textWidth / 2;
 
-        page.drawText(safeText, {
+        page.drawText(fitted, {
           x: drawX,
           y: toPdfY(yMm),
           size: sizePt,
@@ -775,6 +966,54 @@ export async function generateLinedPaperPdfBytes(
     };
 
     drawLinedPaperGeometry(drawer, config, p, totalPages);
+
+    for (const item of deferredUnicode) {
+      const maxWidthPt = item.maxWidthMm ? mmToPt(item.maxWidthMm) : undefined;
+      const rendered = await renderUnicodeTextToPng(
+        item.value,
+        item.sizePt,
+        item.colorHex,
+        item.bold,
+        maxWidthPt
+      );
+      if (rendered) {
+        const pngImage = await pdfDoc.embedPng(rendered.pngBytes);
+        const padPt = item.sizePt * 0.25;
+        let drawX = mmToPt(item.xMm) - padPt;
+        if (item.align === 'right') drawX = mmToPt(item.xMm) - rendered.widthPt + padPt;
+        else if (item.align === 'center') drawX = mmToPt(item.xMm) - rendered.widthPt / 2;
+        const drawY = toPdfY(item.yMm) - rendered.baselineFromBottomPt;
+
+        page.drawImage(pngImage, {
+          x: drawX,
+          y: drawY,
+          width: rendered.widthPt,
+          height: rendered.heightPt,
+        });
+      } else {
+        // Non-browser fallback (Node/SSR tests): safe transliteration + maxWidth truncation
+        const font = item.bold ? boldFont : regularFont;
+        const fallback = truncatePdfFontText(
+          font,
+          sanitizePdfTextFallback(item.value),
+          item.sizePt,
+          maxWidthPt
+        );
+        if (!fallback) continue;
+        const c = parseHexToRgb01(item.colorHex);
+        const textWidth = font.widthOfTextAtSize(fallback, item.sizePt);
+        let drawX = mmToPt(item.xMm);
+        if (item.align === 'right') drawX -= textWidth;
+        else if (item.align === 'center') drawX -= textWidth / 2;
+        page.drawText(fallback, {
+          x: drawX,
+          y: toPdfY(item.yMm),
+          size: item.sizePt,
+          font,
+          color: rgb(c.r, c.g, c.b),
+        });
+      }
+    }
   }
 
   return pdfDoc.save();
@@ -796,19 +1035,13 @@ export async function generateLinedPaperPngBlob(
   const dims = getPhysicalPaperDimensions(config.paperSize, config.orientation);
   const offscreen = document.createElement('canvas');
   const longSide300 = Math.max(dims.widthPx300, dims.heightPx300);
-  renderLinedPaperToCanvas(offscreen, config, longSide300, 1, config.pageCount);
-
-  return new Promise((resolve, reject) => {
-    offscreen.toBlob((blob) => {
-      offscreen.width = 0;
-      offscreen.height = 0;
-      if (!blob) {
-        reject(new Error('Failed to encode lined paper PNG image.'));
-        return;
-      }
-      resolve(blob);
-    }, 'image/png');
-  });
+  try {
+    renderLinedPaperToCanvas(offscreen, config, longSide300, 1, config.pageCount);
+    return await canvasToPngBlob(offscreen);
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
+  }
 }
 
 /**

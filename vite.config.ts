@@ -70,7 +70,8 @@ export default defineConfig(({mode}) => {
           navigateFallback: null,
           runtimeCaching: [
             {
-              urlPattern: ({request}) => request.mode === 'navigate',
+              urlPattern: ({request, url}) =>
+                request.mode === 'navigate' && !url.pathname.startsWith('/admin'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'clorzilla-html-pages',

@@ -140,8 +140,15 @@ let ephemeralSigningKey: string | null = null;
 function getClientIpKey(request: Request): string {
   const cfIp = request.headers.get('cf-connecting-ip')?.trim();
   if (cfIp) return cfIp.slice(0, 64);
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  if (forwarded) return forwarded.slice(0, 64);
+  const rawForwarded = request.headers.get('x-forwarded-for');
+  if (rawForwarded) {
+    const hops = rawForwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmostHop = hops[hops.length - 1];
+    if (rightmostHop) return rightmostHop.slice(0, 64);
+  }
   return 'unknown';
 }
 
@@ -519,12 +526,12 @@ function adminJsonResponse(
 }
 
 async function getMetricDelta(env: CloudflareEnv, id: string): Promise<DynamicMetric> {
-  if (env.DB) {
+  const d1Db = resolveD1Database(env);
+  if (d1Db) {
     try {
-      await ensureD1Schema(env.DB);
-      const row = await env.DB.prepare(
-        'SELECT views_delta, upvotes_delta, downvotes_delta FROM sheet_metrics WHERE id = ?'
-      )
+      await ensureD1Schema(d1Db);
+      const row = await d1Db
+        .prepare('SELECT views_delta, upvotes_delta, downvotes_delta FROM sheet_metrics WHERE id = ?')
         .bind(id)
         .first<{ views_delta: number; upvotes_delta: number; downvotes_delta: number }>();
       if (row) {
@@ -567,18 +574,20 @@ async function incrementMetric(
   }
   memoryMetrics.set(id, next);
 
-  if (env.DB) {
+  const d1Db = resolveD1Database(env);
+  if (d1Db) {
     try {
-      await ensureD1Schema(env.DB);
-      await env.DB.prepare(
-        `INSERT INTO sheet_metrics (id, views_delta, upvotes_delta, downvotes_delta, updated_at)
-         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-         ON CONFLICT(id) DO UPDATE SET
-           views_delta = excluded.views_delta,
-           upvotes_delta = excluded.upvotes_delta,
-           downvotes_delta = excluded.downvotes_delta,
-           updated_at = CURRENT_TIMESTAMP`
-      )
+      await ensureD1Schema(d1Db);
+      await d1Db
+        .prepare(
+          `INSERT INTO sheet_metrics (id, views_delta, upvotes_delta, downvotes_delta, updated_at)
+           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(id) DO UPDATE SET
+             views_delta = excluded.views_delta,
+             upvotes_delta = excluded.upvotes_delta,
+             downvotes_delta = excluded.downvotes_delta,
+             updated_at = CURRENT_TIMESTAMP`
+        )
         .bind(id, next.viewsDelta, next.upvotesDelta, next.downvotesDelta)
         .run();
     } catch {
@@ -1144,7 +1153,14 @@ export async function handleEdgeRequest(
     } catch {
       return jsonResponse({ error: 'Invalid asset path' }, 400);
     }
-    if (!objectKey || objectKey.includes('..') || objectKey.includes('\\')) {
+    if (
+      !objectKey ||
+      objectKey.startsWith('/') ||
+      objectKey.includes('..') ||
+      objectKey.includes('\\') ||
+      /[\x00-\x1f\x7f]/.test(objectKey) ||
+      !/^[a-zA-Z0-9/_.-]+$/.test(objectKey)
+    ) {
       return jsonResponse({ error: 'Invalid asset path' }, 400);
     }
 
@@ -1328,6 +1344,9 @@ export async function handleEdgeRequest(
   const viewMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]{1,96})\/view$/i);
   if (viewMatch && request.method === 'POST') {
     const id = viewMatch[1];
+    if (!(await isKnownCatalogMetricId(id, d1Db))) {
+      return jsonResponse({ error: 'Sheet or pack not found' }, 404);
+    }
     const delta = await incrementMetric(env, id, 'viewsDelta');
     const baseSheet = SEED_SHEETS.find((s) => s.id === id);
     const basePack = SEED_PACKS.find((p) => `pack:${p.slug}` === id);
@@ -1339,6 +1358,9 @@ export async function handleEdgeRequest(
   const voteMatch = path.match(/^\/api\/sheets\/([a-z0-9:-]{1,96})\/vote$/i);
   if (voteMatch && request.method === 'POST') {
     const id = voteMatch[1];
+    if (!(await isKnownCatalogMetricId(id, d1Db))) {
+      return jsonResponse({ error: 'Sheet or pack not found' }, 404);
+    }
     let direction: 'up' | 'down' = 'up';
     try {
       const body = (await request.json()) as { direction?: string };
@@ -1363,7 +1385,22 @@ export async function handleEdgeRequest(
   }
 
   if (env.ASSETS) {
-    const assetResponse = await env.ASSETS.fetch(request);
+    let assetResponse = await env.ASSETS.fetch(request);
+    const isSpaCandidate =
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      !path.startsWith('/api/') &&
+      !/\.[a-z0-9]{1,8}$/i.test(path);
+
+    // If Cloudflare Assets rejects or misses an extensionless SPA directory route
+    // (for example `/tools`, which may collide with directory lookup or return 403/404),
+    // cleanly serve the SPA shell `/index.html` and inject full route SEO metadata.
+    if (isSpaCandidate && !assetResponse.ok) {
+      const spaIndexUrl = new URL('/index.html', request.url);
+      assetResponse = await env.ASSETS.fetch(
+        new Request(spaIndexUrl.toString(), { method: request.method })
+      );
+    }
+
     const contentType = assetResponse.headers.get('content-type') || '';
 
     // Inject dynamic Open Graph, Twitter Card, Canonical, Hreflang & JSON-LD tags
@@ -1401,6 +1438,12 @@ export async function handleEdgeRequest(
         });
       } catch {
         // Fall through cleanly if HTML enrichment encounters any unexpected error
+        if (isSpaCandidate) {
+          const spaIndexUrl = new URL('/index.html', request.url);
+          return env.ASSETS.fetch(
+            new Request(spaIndexUrl.toString(), { method: request.method })
+          );
+        }
         return env.ASSETS.fetch(request);
       }
     }
@@ -1409,6 +1452,16 @@ export async function handleEdgeRequest(
   }
 
   return jsonResponse({ error: 'Not found' }, 404);
+}
+
+async function isKnownCatalogMetricId(
+  id: string,
+  d1Db: D1DatabaseLike | undefined
+): Promise<boolean> {
+  if (SEED_SHEETS.some((s) => s.id === id)) return true;
+  if (SEED_PACKS.some((p) => `pack:${p.slug}` === id)) return true;
+  const catalogDoc = await loadCatalogDocumentForEdge(d1Db);
+  return catalogDoc.sheets.some((s) => s.slug === id);
 }
 
 async function loadCatalogDocumentForEdge(

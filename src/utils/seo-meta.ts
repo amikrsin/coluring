@@ -1,6 +1,11 @@
 import { getCategorySeoContent } from '../data/category-seo';
 import guidesDocument from '../data/guides.json';
 import type { BlogGuide } from '../data/guides-store';
+import { getLetterTracingPath, getTracingLocalePack } from '../data/letter-tracing-i18n';
+import { getMazeLocalePack, getMazeToolPath } from '../data/maze-i18n';
+import { getMathLocalePack, getMathToolPath } from '../data/math-i18n';
+import { getLinedPaperLocalePack, getLinedPaperToolPath } from '../data/lined-paper-i18n';
+import { getToolsIndexLocalePack, getToolsIndexPath } from '../data/tools-index-i18n';
 import { SEED_PACKS } from '../data/seed-data';
 import {
   SUPPORTED_LOCALES,
@@ -236,33 +241,102 @@ export function resolveEdgePageSeo(
     };
   }
 
-  // Interactive Tool: Letter Tracing Worksheet Generator (/tools/letter-tracing-generator)
+  // Interactive Tools Directory Index (/tools & /:locale/tools across all 8 languages)
+  if (rest[0] === 'tools' && !rest[1]) {
+    const pack = getToolsIndexLocalePack(locale);
+    const tracingPack = getTracingLocalePack(locale);
+    const path = getToolsIndexPath(locale);
+    const alternates: HreflangAlternate[] = [
+      ...SUPPORTED_LOCALES.map((l) => ({
+        hreflang: l.code,
+        href: `${base}${getToolsIndexPath(l.code)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${base}${getToolsIndexPath('en')}`,
+      },
+    ];
+    return {
+      title: pack.seo.title,
+      description: pack.seo.description,
+      locale,
+      ogLocale,
+      ogType: 'website',
+      path,
+      canonicalUrl: `${base}${path}`,
+      robots: 'index, follow, max-image-preview:large',
+      image: resolveSocialImageUrl(undefined, base),
+      imageAlt: pack.seo.imageAlt,
+      alternates,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'CollectionPage',
+            name: pack.heading,
+            description: pack.seo.description,
+            inLanguage: locale,
+            url: `${base}${path}`,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              {
+                '@type': 'ListItem',
+                position: 1,
+                name: tracingPack.ui.home,
+                item: `${base}/${locale}/`,
+              },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: tracingPack.ui.tools,
+                item: `${base}${path}`,
+              },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  // Interactive Tool: Letter Tracing Worksheet Generator (all 8 languages)
   if (rest[0] === 'tools' && rest[1] === 'letter-tracing-generator') {
-    const path = '/tools/letter-tracing-generator';
-    const description =
-      'Generate custom printable letter tracing worksheets in Print Dashed, Dotted Trace, or Cursive Dashed. Free 300 DPI PDF downloads in US Letter and A4 with no sign-up.';
+    const pack = getTracingLocalePack(locale);
+    const path = getLetterTracingPath(locale);
+    const alternates: HreflangAlternate[] = [
+      ...SUPPORTED_LOCALES.map((l) => ({
+        hreflang: l.code,
+        href: `${base}${getLetterTracingPath(l.code)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${base}${getLetterTracingPath('en')}`,
+      },
+    ];
     return {
-      title: 'Free Letter Tracing Worksheet Generator (300 DPI PDF) | Clorzilla',
-      description,
-      locale: 'en',
-      ogLocale: 'en_US',
+      title: pack.seo.title,
+      description: pack.seo.description,
+      locale,
+      ogLocale,
       ogType: 'website',
       path,
       canonicalUrl: `${base}${path}`,
       robots: 'index, follow, max-image-preview:large',
       image: resolveSocialImageUrl(undefined, base),
-      imageAlt: 'Clorzilla Free Letter Tracing Worksheet Generator in US Letter and A4',
-      alternates: [],
+      imageAlt: pack.seo.imageAlt,
+      alternates,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'WebApplication',
-            name: 'Clorzilla Letter Tracing Worksheet Generator',
+            name: pack.seo.appName,
             applicationCategory: 'EducationalApplication',
             operatingSystem: 'All',
+            inLanguage: locale,
             url: `${base}${path}`,
-            description,
+            description: pack.seo.description,
             offers: {
               '@type': 'Offer',
               price: '0',
@@ -272,76 +346,69 @@ export function resolveEdgePageSeo(
           {
             '@type': 'BreadcrumbList',
             itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              { '@type': 'ListItem', position: 1, name: pack.ui.home, item: `${base}/${locale}/` },
               {
                 '@type': 'ListItem',
                 position: 2,
-                name: 'Letter Tracing Worksheet Generator',
+                name: pack.ui.pageTitle,
                 item: `${base}${path}`,
               },
             ],
           },
           {
             '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'Are the generated letter tracing PDFs really free for teachers and parents?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Every worksheet you generate on Clorzilla is 100% free to download and print at 300 DPI for home practice, homeschooling, preschool, kindergarten, and classroom binders with no sign-up or paywall.',
-                },
+            inLanguage: locale,
+            mainEntity: pack.seo.faqs.map((faq) => ({
+              '@type': 'Question',
+              name: faq.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: faq.answer,
               },
-              {
-                '@type': 'Question',
-                name: 'Which paper size and printer settings should I choose for crisp dotted lines?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Select US Letter (8.5 × 11 in) for North America or A4 (210 × 297 mm) for international printers. In your print dialog, choose "Actual Size" or "100% Scale" so the primary 3-line handwriting guides keep accurate spacing for young learners.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Can I create custom name tracing sheets or multi-page A–Z alphabet packs?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Click the "My Name" preset to type your child’s first and last name, or pick "A–Z Uppercase" or "a–z Lowercase" to automatically paginate the full alphabet into a single multi-page printable PDF.',
-                },
-              },
-            ],
+            })),
           },
         ],
       },
     };
   }
 
-  // Interactive Tool: Printable Maze Generator (/tools/maze-generator)
+  // Interactive Tool: Printable Maze Generator (all 8 languages)
   if (rest[0] === 'tools' && rest[1] === 'maze-generator') {
-    const path = '/tools/maze-generator';
-    const description =
-      'Create free printable mazes in Rectangle, Circle, Triangle, Heart, and Star shapes with custom difficulty, answer keys, and 300 DPI US Letter or A4 PDF export.';
+    const pack = getMazeLocalePack(locale);
+    const path = getMazeToolPath(locale);
+    const alternates: HreflangAlternate[] = [
+      ...SUPPORTED_LOCALES.map((l) => ({
+        hreflang: l.code,
+        href: `${base}${getMazeToolPath(l.code)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${base}${getMazeToolPath('en')}`,
+      },
+    ];
     return {
-      title: 'Free Printable Maze Generator with Answer Key (300 DPI PDF) | Clorzilla',
-      description,
-      locale: 'en',
-      ogLocale: 'en_US',
+      title: pack.seo.title,
+      description: pack.seo.description,
+      locale,
+      ogLocale,
       ogType: 'website',
       path,
       canonicalUrl: `${base}${path}`,
       robots: 'index, follow, max-image-preview:large',
       image: resolveSocialImageUrl(undefined, base),
-      imageAlt: 'Clorzilla Free Printable Maze Generator with Answer Key in US Letter and A4',
-      alternates: [],
+      imageAlt: pack.seo.imageAlt,
+      alternates,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'WebApplication',
-            name: 'Clorzilla Printable Maze Generator',
+            name: pack.seo.appName,
             applicationCategory: 'EducationalApplication',
             operatingSystem: 'All',
+            inLanguage: locale,
             url: `${base}${path}`,
-            description,
+            description: pack.seo.description,
             offers: {
               '@type': 'Offer',
               price: '0',
@@ -351,84 +418,74 @@ export function resolveEdgePageSeo(
           {
             '@type': 'BreadcrumbList',
             itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              {
+                '@type': 'ListItem',
+                position: 1,
+                name: pack.ui.breadcrumbHome,
+                item: `${base}/${locale}/`,
+              },
               {
                 '@type': 'ListItem',
                 position: 2,
-                name: 'Printable Maze Generator',
+                name: pack.ui.breadcrumbCurrent,
                 item: `${base}${path}`,
               },
             ],
           },
           {
             '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'Is every generated maze guaranteed to have a valid solution?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Whether you pick a Rectangle, Circle, Triangle, Heart, or Star shape, our generator verifies the connected grid before carving passages with a spanning-tree algorithm, guaranteeing one unique, 100% solvable path from Start to Finish.',
-                },
+            inLanguage: locale,
+            mainEntity: pack.seo.faqs.map((faq) => ({
+              '@type': 'Question',
+              name: faq.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: faq.answer,
               },
-              {
-                '@type': 'Question',
-                name: 'Can I print or download an Answer Key along with the maze worksheet?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Switch to the "Answer Key" tab at the top of the preview to inspect the red solution path anytime, and keep "Include Answer Key as Page 2 in PDF" checked so your downloaded 300 DPI PDF automatically includes both the puzzle and the answer sheet.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Which difficulty and algorithm are best for preschool vs. older kids?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'For ages 3–5, choose Preschool difficulty with Winding Paths so hallways stay wide and easy to trace with crayons. Older kids and puzzle fans can step up to Challenge or Expert difficulty and try Long Corridors (Hunt-and-Kill) or Branching (Kruskal’s) for trickier dead ends.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Are Clorzilla printable mazes free for classrooms and homeschool binders?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. All mazes generated on Clorzilla are completely free to download and print in US Letter or A4 at 300 DPI with crisp black ink-friendly walls and no sign-up or paywall.',
-                },
-              },
-            ],
+            })),
           },
         ],
       },
     };
   }
 
-  // Interactive Tool: Math Worksheet Generator (/tools/math-worksheet-generator)
+  // Interactive Tool: Math Worksheet Generator (all 8 languages)
   if (rest[0] === 'tools' && rest[1] === 'math-worksheet-generator') {
-    const path = '/tools/math-worksheet-generator';
-    const description =
-      'Create free printable math practice worksheets for addition, subtraction, multiplication, division, and mixed drills with instant answer keys in 300 DPI US Letter or A4 PDF.';
+    const pack = getMathLocalePack(locale);
+    const path = getMathToolPath(locale);
+    const alternates: HreflangAlternate[] = [
+      ...SUPPORTED_LOCALES.map((l) => ({
+        hreflang: l.code,
+        href: `${base}${getMathToolPath(l.code)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${base}${getMathToolPath('en')}`,
+      },
+    ];
     return {
-      title: 'Free Math Worksheet Generator with Answer Key (300 DPI PDF) | Clorzilla',
-      description,
-      locale: 'en',
-      ogLocale: 'en_US',
+      title: pack.seo.title,
+      description: pack.seo.description,
+      locale,
+      ogLocale,
       ogType: 'website',
       path,
       canonicalUrl: `${base}${path}`,
       robots: 'index, follow, max-image-preview:large',
       image: resolveSocialImageUrl(undefined, base),
-      imageAlt: 'Clorzilla Free Math Worksheet Generator with Answer Key in US Letter and A4',
-      alternates: [],
+      imageAlt: pack.seo.imageAlt,
+      alternates,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'WebApplication',
-            name: 'Clorzilla Math Worksheet Generator',
+            name: pack.seo.appName,
             applicationCategory: 'EducationalApplication',
             operatingSystem: 'All',
+            inLanguage: locale,
             url: `${base}${path}`,
-            description,
+            description: pack.seo.description,
             offers: {
               '@type': 'Offer',
               price: '0',
@@ -438,84 +495,74 @@ export function resolveEdgePageSeo(
           {
             '@type': 'BreadcrumbList',
             itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              {
+                '@type': 'ListItem',
+                position: 1,
+                name: pack.ui.breadcrumbHome,
+                item: `${base}/${locale}/`,
+              },
               {
                 '@type': 'ListItem',
                 position: 2,
-                name: 'Math Worksheet Generator',
+                name: pack.ui.breadcrumbCurrent,
                 item: `${base}${path}`,
               },
             ],
           },
           {
             '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'Does the Math Worksheet Generator include an Answer Key?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Switch to the "Answer Key" tab above the live preview to check every answer instantly, and keep "Include Answer Key as Page 2 in PDF" checked so your downloaded 300 DPI PDF automatically includes both the student worksheet and a matching answer key.',
-                },
+            inLanguage: locale,
+            mainEntity: pack.seo.faqs.map((faq) => ({
+              '@type': 'Question',
+              name: faq.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: faq.answer,
               },
-              {
-                '@type': 'Question',
-                name: 'How do the kid-friendly Subtraction and Division rules work?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Both smart rules are enabled by default. "No negative answers" ensures the first number in every subtraction problem is always greater than or equal to the second number, and "Whole numbers only" generates clean divisible pairs with zero remainders for elementary learners.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Can I mix multiple math operations or customize the number range?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Select any combination of Addition (+), Subtraction (−), Multiplication (×), and Division (÷), or tap "Mixed" to balance all four evenly across the page. You can start from Kindergarten through Grade 3+ presets or enter custom Min and Max numbers up to 999.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Are these printable math worksheets free for classrooms and homeschoolers?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Every worksheet you generate on Clorzilla is completely free to download and print at 300 DPI in US Letter or A4 format for home practice, tutoring, homeschooling, and classrooms with no sign-up or paywall.',
-                },
-              },
-            ],
+            })),
           },
         ],
       },
     };
   }
 
-  // Interactive Tool: Free Printable Lined Paper Generator (/tools/lined-paper-generator)
+  // Interactive Tool: Free Printable Lined Paper Generator (all 8 languages)
   if (rest[0] === 'tools' && rest[1] === 'lined-paper-generator') {
-    const path = '/tools/lined-paper-generator';
-    const description =
-      'Generate free printable Wide Ruled, College Ruled, Primary 3-Line, Graph, Dot Grid, Cornell Notes, Music Manuscript, and Engineering Grid paper in ruler-accurate vector PDF.';
+    const pack = getLinedPaperLocalePack(locale);
+    const path = getLinedPaperToolPath(locale);
+    const alternates: HreflangAlternate[] = [
+      ...SUPPORTED_LOCALES.map((l) => ({
+        hreflang: l.code,
+        href: `${base}${getLinedPaperToolPath(l.code)}`,
+      })),
+      {
+        hreflang: 'x-default',
+        href: `${base}${getLinedPaperToolPath('en')}`,
+      },
+    ];
     return {
-      title: 'Free Printable Lined Paper Generator (Vector PDF & PNG) | Clorzilla',
-      description,
-      locale: 'en',
-      ogLocale: 'en_US',
+      title: pack.seo.title,
+      description: pack.seo.description,
+      locale,
+      ogLocale,
       ogType: 'website',
       path,
       canonicalUrl: `${base}${path}`,
       robots: 'index, follow, max-image-preview:large',
       image: resolveSocialImageUrl(undefined, base),
-      imageAlt: 'Clorzilla Free Printable Lined Paper Generator in A4, US Letter, and US Legal',
-      alternates: [],
+      imageAlt: pack.seo.imageAlt,
+      alternates,
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'WebApplication',
-            name: 'Clorzilla Free Printable Lined Paper Generator',
+            name: pack.seo.appName,
             applicationCategory: 'EducationalApplication',
             operatingSystem: 'All',
+            inLanguage: locale,
             url: `${base}${path}`,
-            description,
+            description: pack.seo.description,
             offers: {
               '@type': 'Offer',
               price: '0',
@@ -525,59 +572,31 @@ export function resolveEdgePageSeo(
           {
             '@type': 'BreadcrumbList',
             itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/en/` },
+              {
+                '@type': 'ListItem',
+                position: 1,
+                name: pack.ui.breadcrumbHome,
+                item: `${base}/${locale}/`,
+              },
               {
                 '@type': 'ListItem',
                 position: 2,
-                name: 'Lined Paper Generator',
+                name: pack.ui.breadcrumbCurrent,
                 item: `${base}${path}`,
               },
             ],
           },
           {
             '@type': 'FAQPage',
-            mainEntity: [
-              {
-                '@type': 'Question',
-                name: 'What is the exact difference between Wide Ruled and College Ruled paper?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Wide Ruled paper uses 8.7 mm (11/32 inch) line spacing, giving elementary students and people with larger handwriting more vertical room. College Ruled paper uses tighter 7.1 mm (9/32 inch) spacing so middle school, high school, and university students can fit more notes per page.',
-                },
+            inLanguage: locale,
+            mainEntity: pack.seo.faqs.map((faq) => ({
+              '@type': 'Question',
+              name: faq.question,
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: faq.answer,
               },
-              {
-                '@type': 'Question',
-                name: 'Will the printed lines and 5mm grid match a real physical ruler?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Our PDF generator writes true vector lines at exact physical millimeter coordinates for A4, US Letter, and US Legal paper. Simply choose "Actual Size" or "100% Scale" in your print dialog (and turn off "Fit to Page") for ruler-accurate spacing.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'How do I hide the vertical margin line on lined or graph paper?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Drag the "Margin Offset" slider all the way down to 0px. Setting Margin Offset to 0 completely hides the vertical margin line, giving you edge-to-edge ruled lines or a full uninterrupted grid.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Can I download a multi-page PDF with automatic page numbers?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Select 1, 2, 3, 5, or 10 Pages under "Download Pages Count" and check "Include Page Numbers". Your printable vector PDF will automatically include numbered pages (e.g., Page 1 of 5) ready for binders and notebooks.',
-                },
-              },
-              {
-                '@type': 'Question',
-                name: 'Are these printable lined, graph, Cornell, and music sheets free to use?',
-                acceptedAnswer: {
-                  '@type': 'Answer',
-                  text: 'Yes. Every template on Clorzilla—including Wide Ruled, College Ruled, Primary & Kindergarten 3-line paper, Graph, Dot Grid, Cornell Notes, Music Manuscript, and Engineering Grid—is 100% free for personal, classroom, and homeschool printing with no sign-up.',
-                },
-              },
-            ],
+            })),
           },
         ],
       },

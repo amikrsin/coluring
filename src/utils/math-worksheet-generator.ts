@@ -1,11 +1,15 @@
 import { PDFDocument } from 'pdf-lib';
-import { PaperSize } from '../types';
+import { Locale, PaperSize } from '../types';
+import { getMathLocalePack } from '../data/math-i18n';
+import { drawWrappedTitle } from './canvas-text';
+import { canvasToPngBlob, clampCanvasDimensions } from './download-file';
 
 export type MathOperation = 'add' | 'sub' | 'mul' | 'div';
 export type MathProblemCount = 12 | 16 | 20 | 24 | 30;
 export type MathProblemLayout = 'vertical' | 'horizontal';
 
 export interface MathWorksheetConfig {
+  language: Locale;
   title: string;
   showNameDateScore: boolean;
   operations: MathOperation[];
@@ -30,7 +34,7 @@ export interface MathProblem {
 }
 
 export interface GradePreset {
-  id: string;
+  id: 'kindergarten' | 'grade-1' | 'grade-2' | 'grade-3';
   label: string;
   rangeLabel: string;
   min: number;
@@ -45,6 +49,7 @@ export const GRADE_PRESETS: GradePreset[] = [
 ];
 
 export const DEFAULT_MATH_CONFIG: MathWorksheetConfig = {
+  language: 'en',
   title: 'Math Practice Worksheet',
   showNameDateScore: true,
   operations: ['add', 'sub'],
@@ -394,8 +399,9 @@ export function renderMathPageToCanvas(
 ): void {
   const metrics = getMathPaperMetrics(config.paperSize);
   const aspect = metrics.widthPx300 / metrics.heightPx300;
-  const h = Math.round(targetLongSidePx);
-  const w = Math.round(targetLongSidePx * aspect);
+  const rawH = Math.round(targetLongSidePx);
+  const rawW = Math.round(targetLongSidePx * aspect);
+  const { width: w, height: h } = clampCanvasDimensions(rawW, rawH);
 
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
@@ -416,8 +422,10 @@ export function renderMathPageToCanvas(
   let cursorY = Math.round(150 * u);
   const contentW = w - marginX * 2;
 
-  // 1. Optional Name, Date & Score Header Line
-  if (config.showNameDateScore) {
+  const printed = getMathLocalePack(config.language || 'en').printed;
+
+  // 1. Optional Name, Date & Score Header Line (student worksheet only; omitted on Teacher Answer Key)
+  if (config.showNameDateScore && !showAnswerKey) {
     const labelSize = Math.round(38 * u);
     ctx.font = `700 ${labelSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillStyle = '#1E293B';
@@ -425,11 +433,11 @@ export function renderMathPageToCanvas(
     ctx.textAlign = 'left';
 
     const lineY = cursorY + Math.round(40 * u);
-    const gap = Math.round(48 * u);
+    const gap = Math.round(44 * u);
 
-    const nameLabel = 'Name:';
-    const dateLabel = 'Date:';
-    const scoreLabel = 'Score:';
+    const nameLabel = printed.nameLabel;
+    const dateLabel = printed.dateLabel;
+    const scoreLabel = printed.scoreLabel;
     const scoreTotalText = `/ ${problems.length}`;
 
     const nameLabelW = ctx.measureText(nameLabel).width;
@@ -437,9 +445,9 @@ export function renderMathPageToCanvas(
     const scoreLabelW = ctx.measureText(scoreLabel).width;
     const scoreTotalW = ctx.measureText(scoreTotalText).width;
 
-    const scoreBlockW = scoreLabelW + Math.round(145 * u) + scoreTotalW;
-    const dateBlockW = Math.round(contentW * 0.25);
-    const nameBlockW = contentW - dateBlockW - scoreBlockW - gap * 2;
+    const scoreBlockW = scoreLabelW + Math.round(135 * u) + scoreTotalW;
+    const dateBlockW = Math.round(contentW * 0.23);
+    const nameBlockW = Math.max(Math.round(contentW * 0.26), contentW - dateBlockW - scoreBlockW - gap * 2);
 
     const nameStart = marginX;
     const dateStart = nameStart + nameBlockW + gap;
@@ -470,24 +478,34 @@ export function renderMathPageToCanvas(
     cursorY += Math.round(98 * u);
   }
 
-  // 2. Worksheet Title
-  const baseTitle = config.title.trim() || 'Math Practice Worksheet';
-  const displayTitle = showAnswerKey ? `${baseTitle} — Answer Key` : baseTitle;
-  const titleSize = Math.round(68 * u);
-  ctx.font = `800 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = showAnswerKey ? '#E63946' : '#0F1E36';
+  // 2. Worksheet Title (wraps cleanly onto up to 2 lines without horizontal squishing)
+  const baseTitle = config.title.trim() || printed.defaultTitle;
+  const displayTitle = showAnswerKey
+    ? `${baseTitle} — ${printed.answerKeyBadge}`
+    : baseTitle;
+  const titleMetrics = drawWrappedTitle(ctx, {
+    text: displayTitle,
+    centerX: w / 2,
+    topY: cursorY,
+    maxWidth: contentW,
+    baseFontSize: Math.round(68 * u),
+    minFontSize: Math.round(44 * u),
+    fontWeight: 800,
+    color: showAnswerKey ? '#E63946' : '#0F1E36',
+    maxLines: 2,
+    lineHeightRatio: 1.18,
+  });
+  cursorY += titleMetrics.totalHeight + Math.round(18 * u);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(displayTitle, w / 2, cursorY + Math.round(62 * u), contentW);
-  cursorY += Math.round(96 * u);
 
   // Subtitle instruction line
   const subSize = Math.round(33 * u);
   ctx.font = `600 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#64748B';
   const subtitle = showAnswerKey
-    ? 'Answer Key — Verify each completed problem below.'
-    : 'Solve each problem carefully and write your answer neatly.';
+    ? printed.answerKeySubtitle
+    : printed.worksheetSubtitle;
   ctx.fillText(subtitle, w / 2, cursorY + Math.round(28 * u), contentW);
   cursorY += Math.round(62 * u);
 
@@ -668,32 +686,20 @@ export function renderMathPageToCanvas(
   const footerY = h - Math.round(100 * u);
 
   ctx.textAlign = 'left';
-  ctx.fillText('clorzilla.com  •  Free Printable Math Worksheet', marginX, footerY);
+  ctx.fillText(`clorzilla.com  •  ${printed.footerSubtitle}`, marginX, footerY);
 
   ctx.textAlign = 'right';
   const paperTag = config.paperSize === 'a4' ? 'A4' : 'US Letter';
-  const pageTag = showAnswerKey ? 'Answer Key  •  ' : '';
+  const pageTag = showAnswerKey ? `${printed.answerKeyBadge}  •  ` : '';
   ctx.fillText(`${pageTag}${paperTag} • 300 DPI`, w - marginX, footerY);
 
   ctx.restore();
 }
 
-function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Failed to encode math worksheet page.'));
-          return;
-        }
-        blob
-          .arrayBuffer()
-          .then((buf) => resolve(new Uint8Array(buf)))
-          .catch(reject);
-      },
-      'image/png'
-    );
-  });
+async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await canvasToPngBlob(canvas);
+  const buf = await blob.arrayBuffer();
+  return new Uint8Array(buf);
 }
 
 /**
@@ -712,26 +718,32 @@ export async function generateMathPdfBytes(
   }
 
   const metrics = getMathPaperMetrics(config.paperSize);
+  const printed = getMathLocalePack(config.language || 'en').printed;
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(config.title.trim() || 'Math Practice Worksheet');
+  pdfDoc.setTitle(config.title.trim() || printed.defaultTitle);
   pdfDoc.setAuthor('Clorzilla (clorzilla.com)');
-  pdfDoc.setSubject('Free Printable 300 DPI Math Practice Worksheet');
-  pdfDoc.setCreator('Clorzilla Math Worksheet Generator');
+  pdfDoc.setSubject(printed.pdfSubject);
+  pdfDoc.setCreator(printed.pdfCreator);
 
   const offscreen = document.createElement('canvas');
   const pagesToRender = config.includeAnswerKey ? [false, true] : [false];
 
-  for (const isAnswerKey of pagesToRender) {
-    renderMathPageToCanvas(offscreen, problems, config, isAnswerKey, metrics.heightPx300);
-    const pngBytes = await canvasToPngBytes(offscreen);
-    const pngImage = await pdfDoc.embedPng(pngBytes);
-    const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
-    page.drawImage(pngImage, {
-      x: 0,
-      y: 0,
-      width: metrics.widthPt,
-      height: metrics.heightPt,
-    });
+  try {
+    for (const isAnswerKey of pagesToRender) {
+      renderMathPageToCanvas(offscreen, problems, config, isAnswerKey, metrics.heightPx300);
+      const pngBytes = await canvasToPngBytes(offscreen);
+      const pngImage = await pdfDoc.embedPng(pngBytes);
+      const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
+      page.drawImage(pngImage, {
+        x: 0,
+        y: 0,
+        width: metrics.widthPt,
+        height: metrics.heightPt,
+      });
+    }
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
   }
 
   return pdfDoc.save();
@@ -755,19 +767,13 @@ export async function generateMathPngBlob(
 
   const metrics = getMathPaperMetrics(config.paperSize);
   const offscreen = document.createElement('canvas');
-  renderMathPageToCanvas(offscreen, problems, config, showAnswerKey, metrics.heightPx300);
-
-  return new Promise((resolve, reject) => {
-    offscreen.toBlob((blob) => {
-      offscreen.width = 0;
-      offscreen.height = 0;
-      if (!blob) {
-        reject(new Error('Failed to encode math worksheet PNG image.'));
-        return;
-      }
-      resolve(blob);
-    }, 'image/png');
-  });
+  try {
+    renderMathPageToCanvas(offscreen, problems, config, showAnswerKey, metrics.heightPx300);
+    return await canvasToPngBlob(offscreen);
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
+  }
 }
 
 /**

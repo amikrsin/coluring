@@ -86,7 +86,20 @@ export function createBrandedCanvasImageDataUrl(
  * Fetches a PDF URL, stamps `clorzilla.com` into the bottom margin of every page,
  * and triggers a clean browser file download (falling back to direct link if blocked).
  */
+function isSafeDownloadUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('//')) return false;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export async function downloadBrandedPdf(url: string, fileName: string): Promise<void> {
+  if (!isSafeDownloadUrl(url)) return;
   try {
     const res = await fetch(url, { mode: 'cors' });
     if (res.ok) {
@@ -98,10 +111,12 @@ export async function downloadBrandedPdf(url: string, fileName: string): Promise
       const a = document.createElement('a');
       a.href = blobUrl;
       a.download = fileName;
+      a.rel = 'noopener';
+      a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 15_000);
       return;
     }
   } catch {
@@ -111,6 +126,7 @@ export async function downloadBrandedPdf(url: string, fileName: string): Promise
   a.href = url;
   a.download = fileName;
   a.rel = 'noopener noreferrer';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

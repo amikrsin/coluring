@@ -5,7 +5,9 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Globe,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Printer,
   RotateCcw,
@@ -14,6 +16,12 @@ import {
 } from 'lucide-react';
 import { Locale, PaperSize } from '../types';
 import { TranslationDictionary } from '../i18n/translations';
+import {
+  LINED_PAPER_LANGUAGE_ORDER,
+  LINED_PAPER_LOCALES,
+  LinedPaperFaqItem,
+  getLinedPaperLocalePack,
+} from '../data/lined-paper-i18n';
 import {
   DEFAULT_LINED_PAPER_CONFIG,
   LINED_PAPER_TEMPLATES,
@@ -30,40 +38,12 @@ import {
   printLinedPaper,
   renderLinedPaperToCanvas,
 } from '../utils/lined-paper-generator';
+import { getToolsIndexPath } from '../data/tools-index-i18n';
+import { triggerBlobDownload } from '../utils/download-file';
 import { AdSlot } from './AdSlot';
 
-export interface LinedPaperFaqItem {
-  question: string;
-  answer: string;
-}
-
-export const LINED_PAPER_FAQS: LinedPaperFaqItem[] = [
-  {
-    question: 'What is the exact difference between Wide Ruled and College Ruled paper?',
-    answer:
-      'Wide Ruled paper uses 8.7 mm (11/32 inch) line spacing, giving elementary students and people with larger handwriting more vertical room. College Ruled paper uses tighter 7.1 mm (9/32 inch) spacing so middle school, high school, and university students can fit more notes per page.',
-  },
-  {
-    question: 'Will the printed lines and 5mm grid match a real physical ruler?',
-    answer:
-      'Yes. Our PDF generator writes true vector lines at exact physical millimeter coordinates for A4, US Letter, and US Legal paper. Simply choose "Actual Size" or "100% Scale" in your print dialog (and turn off "Fit to Page") for ruler-accurate spacing.',
-  },
-  {
-    question: 'How do I hide the vertical margin line on lined or graph paper?',
-    answer:
-      'Drag the "Margin Offset" slider all the way down to 0px. Setting Margin Offset to 0 completely hides the vertical margin line, giving you edge-to-edge ruled lines or a full uninterrupted grid.',
-  },
-  {
-    question: 'Can I download a multi-page PDF with automatic page numbers?',
-    answer:
-      'Yes. Select 1, 2, 3, 5, or 10 Pages under "Download Pages Count" and check "Include Page Numbers". Your printable vector PDF will automatically include numbered pages (e.g., Page 1 of 5) ready for binders and notebooks.',
-  },
-  {
-    question: 'Are these printable lined, graph, Cornell, and music sheets free to use?',
-    answer:
-      'Yes. Every template on Clorzilla—including Wide Ruled, College Ruled, Primary & Kindergarten 3-line paper, Graph, Dot Grid, Cornell Notes, Music Manuscript, and Engineering Grid—is 100% free for personal, classroom, and homeschool printing with no sign-up.',
-  },
-];
+export type { LinedPaperFaqItem };
+export const LINED_PAPER_FAQS: LinedPaperFaqItem[] = LINED_PAPER_LOCALES.en.seo.faqs;
 
 const LINE_COLOR_SWATCHES = ['#BDD8F6', '#94B8E5', '#94A3B8', '#5EA382', '#334155', '#000000'];
 const MARGIN_COLOR_SWATCHES = ['#F299A1', '#E63946', '#475569', '#2A7B5B', '#94B8E5', '#0F1E36'];
@@ -75,6 +55,8 @@ interface LinedPaperGeneratorViewProps {
   paperSize: PaperSize;
   onChangePaperSize: (size: PaperSize) => void;
   onNavigate: (path: string) => void;
+  printSetCount?: number;
+  onOpenPrintSet?: () => void;
 }
 
 export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = ({
@@ -83,27 +65,64 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
   paperSize,
   onChangePaperSize,
   onNavigate,
+  printSetCount = 0,
+  onOpenPrintSet,
 }) => {
-  const [config, setConfig] = useState<LinedPaperConfig>(() => ({
-    ...DEFAULT_LINED_PAPER_CONFIG,
-    paperSize,
-  }));
+  const uiPack = getLinedPaperLocalePack(locale);
+  const { ui, seo } = uiPack;
+
+  const [config, setConfig] = useState<LinedPaperConfig>(() => {
+    const initialPack = getLinedPaperLocalePack(locale);
+    return {
+      ...DEFAULT_LINED_PAPER_CONFIG,
+      language: locale,
+      paperSize: initialPack.defaultPaperSize,
+    };
+  });
+
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(true);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Sync with global header paper toggle when switching between A4 and US Letter
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const userOverrodePaperRef = useRef(false);
+  const prevLocaleRef = useRef<Locale>(locale);
+  const prevGlobalPaperRef = useRef<PaperSize>(paperSize);
+
+  const applySheetLanguage = (nextLang: Locale) => {
+    const nextPack = getLinedPaperLocalePack(nextLang);
+    setConfig((prev) => ({
+      ...prev,
+      language: nextLang,
+      paperSize: userOverrodePaperRef.current ? prev.paperSize : nextPack.defaultPaperSize,
+    }));
+  };
+
+  // Auto-sync sheet language when active route locale changes
   useEffect(() => {
-    setConfig((prev) => {
-      if (prev.paperSize === 'legal') return prev;
-      return prev.paperSize === paperSize ? prev : { ...prev, paperSize };
-    });
+    if (prevLocaleRef.current !== locale) {
+      prevLocaleRef.current = locale;
+      applySheetLanguage(locale);
+    }
+  }, [locale]);
+
+  // Respect explicit global header paper toggle when switching between A4 and US Letter
+  useEffect(() => {
+    if (prevGlobalPaperRef.current !== paperSize) {
+      prevGlobalPaperRef.current = paperSize;
+      userOverrodePaperRef.current = true;
+      setConfig((prev) => {
+        if (prev.paperSize === 'legal') return prev;
+        return prev.paperSize === paperSize ? prev : { ...prev, paperSize };
+      });
+    }
   }, [paperSize]);
 
   const templateMeta = getTemplateMeta(config.template);
+  const localizedTemplate = uiPack.templates[config.template];
+  const sheetPack = getLinedPaperLocalePack(config.language);
   const physicalDims = getPhysicalPaperDimensions(config.paperSize, config.orientation);
 
   // Render crisp real-time canvas preview whenever any setting changes
@@ -142,17 +161,21 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
   };
 
   const handlePaperSizeSelect = (nextSize: LinedPaperSize) => {
+    userOverrodePaperRef.current = true;
     updateConfig('paperSize', nextSize);
     if (nextSize === 'a4' || nextSize === 'letter') {
+      prevGlobalPaperRef.current = nextSize;
       onChangePaperSize(nextSize);
     }
   };
 
   const handleResetDefaults = () => {
-    const fallbackSize: LinedPaperSize = paperSize;
+    const activePack = getLinedPaperLocalePack(locale);
+    userOverrodePaperRef.current = false;
     setConfig({
       ...DEFAULT_LINED_PAPER_CONFIG,
-      paperSize: fallbackSize,
+      language: locale,
+      paperSize: activePack.defaultPaperSize,
     });
   };
 
@@ -163,14 +186,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
       const pdfBytes = await generateLinedPaperPdfBytes(config);
       const fileName = `clorzilla-${config.template}-${config.paperSize}-${config.orientation}-${config.pageCount}p.pdf`;
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      triggerBlobDownload(blob, fileName);
     } catch {
       // Ignore transient browser download errors
     } finally {
@@ -184,14 +200,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
     try {
       const pngBlob = await generateLinedPaperPngBlob(config);
       const fileName = `clorzilla-${config.template}-${config.paperSize}-${config.orientation}-300dpi.png`;
-      const url = URL.createObjectURL(pngBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      triggerBlobDownload(pngBlob, fileName);
     } catch {
       // Ignore transient canvas export errors
     } finally {
@@ -219,30 +228,43 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
 
   const spacingPx96 = Math.round(config.spacingMm * PX_PER_MM_96DPI);
   const marginMm = (config.marginOffsetPx / PX_PER_MM_96DPI).toFixed(1);
+  const paperDisplayLabel =
+    config.paperSize === 'a4'
+      ? 'A4'
+      : config.paperSize === 'legal'
+      ? ui.paperSizeLegal
+      : t.pack.usLetter;
 
   const previewAspectStyle = {
     aspectRatio: `${physicalDims.widthMm} / ${physicalDims.heightMm}`,
   };
+  const toolsIndexHref = getToolsIndexPath(locale);
 
   return (
-    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-24 md:pb-8">
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4"
+        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4 min-w-0"
       >
         <a
           href={`/${locale}/`}
           onClick={(e) => handleAnchorNav(e, `/${locale}/`)}
-          className="hover:text-[#E63946] transition-colors"
+          className="hover:text-[#E63946] transition-colors shrink-0"
         >
-          Home
+          {ui.breadcrumbHome}
         </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <span className="text-[#475569] dark:text-slate-300">Tools</span>
+        <a
+          href={toolsIndexHref}
+          onClick={(e) => handleAnchorNav(e, toolsIndexHref)}
+          className="text-[#475569] dark:text-slate-300 hover:text-[#E63946] transition-colors shrink-0"
+        >
+          {ui.breadcrumbTools}
+        </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         <span className="text-[#0F1E36] dark:text-white font-bold truncate">
-          Lined Paper Generator
+          {ui.breadcrumbCurrent}
         </span>
       </nav>
 
@@ -250,11 +272,10 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
       <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="max-w-2xl">
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#0F1E36] dark:text-white leading-tight">
-            Free Printable Lined Paper Generator
+            {ui.h1}
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed">
-            Create ruler-accurate Wide Ruled, College Ruled, Primary 3-Line, Graph, Dot Grid,
-            Cornell Notes, Music, and Engineering sheets in vector PDF or 300 DPI PNG.
+            {ui.subtitle}
           </p>
         </div>
 
@@ -264,15 +285,13 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
           className="self-start sm:self-auto h-9 px-3 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2A9D8F] text-xs font-bold text-[#475569] dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Defaults</span>
+          <span>{ui.resetDefaults}</span>
         </button>
       </header>
 
-      {/* Main Responsive Grid:
-          Desktop (md:grid-cols-12): Settings Left (4–5 cols) + LIVE PREVIEW Right (7–8 cols)
-          Mobile (< 768px): Compact Live Preview Top (order-1) + Collapsible Settings Below (order-2) */}
+      {/* Main Responsive Grid */}
       <section
-        aria-label="Lined paper generator studio"
+        aria-label={ui.studioAria}
         className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-7 items-start"
       >
         {/* RIGHT ON DESKTOP (7–8 cols) / TOP ON MOBILE: Crisp Real-Time LIVE PREVIEW */}
@@ -282,32 +301,35 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#F1F5F9] dark:border-slate-800">
               <div className="flex items-center gap-2 text-xs font-extrabold tracking-wide text-[#0F1E36] dark:text-white">
                 <FileText className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                <span>LIVE PREVIEW</span>
+                <span>{ui.livePreviewLabel}</span>
                 <span className="text-[#94A3B8]" aria-hidden="true">
                   ·
                 </span>
                 <span className="font-bold text-[#475569] dark:text-slate-300 truncate max-w-[200px] sm:max-w-none">
-                  {templateMeta.label}
+                  {localizedTemplate.label}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#64748B] dark:text-slate-400 tabular-nums">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
                 <span>
-                  {physicalDims.label} ({Math.round(physicalDims.widthMm)}×
-                  {Math.round(physicalDims.heightMm)} mm) · Vector PDF ·{' '}
-                  {config.pageCount} {config.pageCount === 1 ? 'Page' : 'Pages'}
+                  {paperDisplayLabel} ({Math.round(physicalDims.widthMm)}×
+                  {Math.round(physicalDims.heightMm)} mm) · {ui.vectorPdfTag} ·{' '}
+                  {config.pageCount}{' '}
+                  {config.pageCount === 1 ? ui.pageSingular : ui.pagePlural}
                 </span>
               </div>
             </div>
 
-            {/* Paper Preview Stage — zero letterboxing, exact edge-to-edge physical paper sheet */}
+            {/* Paper Preview Stage */}
             <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-slate-800 p-3 sm:p-5 flex items-center justify-center">
               <canvas
                 ref={canvasRef}
                 style={previewAspectStyle}
-                aria-label={`${templateMeta.label} live printable paper preview`}
-                className="block max-w-full w-auto h-auto max-h-[50vh] sm:max-h-[58vh] md:max-h-[78vh] xl:max-h-[82vh] bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]"
+                aria-label={`${localizedTemplate.label} ${ui.previewAriaSuffix}`}
+                className={`block max-w-full w-auto h-auto max-h-[50vh] sm:max-h-[58vh] ${
+                  printSetCount > 0 ? 'md:max-h-[64vh] xl:max-h-[68vh]' : 'md:max-h-[78vh] xl:max-h-[82vh]'
+                } bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]`}
               />
             </div>
           </div>
@@ -325,7 +347,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
             >
               <span className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Sliders className="w-4 h-4 text-[#2A9D8F]" />
-                <span>Paper &amp; Layout Settings</span>
+                <span>{ui.settingsHeading}</span>
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-[#64748B] transition-transform ${
@@ -338,22 +360,45 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
             <div className="hidden md:flex items-center justify-between px-5 py-3.5 bg-[#FAF8F5] dark:bg-slate-800/50 border-b border-[#E2E8F0] dark:border-slate-800">
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Ruler className="w-4 h-4 text-[#2A9D8F]" />
-                <span>Paper &amp; Layout Settings</span>
+                <span>{ui.settingsHeading}</span>
               </div>
               <span className="text-xs font-bold text-[#64748B] dark:text-slate-400 tabular-nums">
-                100% Scale
+                {ui.scaleBadge}
               </span>
             </div>
 
             <div className={mobileSettingsOpen ? 'block' : 'hidden md:block'}>
               <div className="p-4 sm:p-5 space-y-4">
+                {/* 0. Sheet Language Selector */}
+                <div>
+                  <label
+                    htmlFor="lined-language-select"
+                    className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[#2A9D8F]" />
+                    <span>{ui.worksheetLanguageLabel}</span>
+                  </label>
+                  <select
+                    id="lined-language-select"
+                    value={config.language}
+                    onChange={(e) => applySheetLanguage(e.target.value as Locale)}
+                    className="w-full h-11 md:h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-bold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] cursor-pointer"
+                  >
+                    {LINED_PAPER_LANGUAGE_ORDER.map((langCode) => (
+                      <option key={langCode} value={langCode}>
+                        {LINED_PAPER_LOCALES[langCode].nativeName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* 1. Paper Template Dropdown */}
                 <div>
                   <label
                     htmlFor="lined-template-select"
                     className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
                   >
-                    Paper Template
+                    {ui.templateLabel}
                   </label>
                   <select
                     id="lined-template-select"
@@ -365,31 +410,31 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                   >
                     {LINED_PAPER_TEMPLATES.map((tpl) => (
                       <option key={tpl.id} value={tpl.id}>
-                        {tpl.label}
+                        {uiPack.templates[tpl.id].label}
                       </option>
                     ))}
                   </select>
                   <p className="mt-1 text-[11px] font-medium text-[#64748B] dark:text-slate-400">
-                    {templateMeta.bestFor}
+                    {localizedTemplate.bestFor}
                   </p>
                 </div>
 
-                {/* 2. Paper Size (A4, US Letter, US Legal) & Orientation (Portrait / Landscape) */}
+                {/* 2. Paper Size (A4, US Letter, US Legal) & Orientation */}
                 <div className="grid grid-cols-1 gap-3">
                   <div>
                     <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                      Paper Size
+                      {ui.paperSizeLabel}
                     </span>
                     <div
                       role="group"
-                      aria-label="Paper size"
+                      aria-label={ui.paperSizeLabel}
                       className="grid grid-cols-3 bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
                     >
                       {(
                         [
                           { id: 'a4', label: 'A4' },
                           { id: 'letter', label: t.pack.usLetter },
-                          { id: 'legal', label: 'US Legal' },
+                          { id: 'legal', label: ui.paperSizeLegal },
                         ] as { id: LinedPaperSize; label: string }[]
                       ).map((opt) => {
                         const active = config.paperSize === opt.id;
@@ -414,17 +459,17 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
 
                   <div>
                     <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                      Orientation
+                      {ui.orientationLabel}
                     </span>
                     <div
                       role="group"
-                      aria-label="Paper orientation"
+                      aria-label={ui.orientationLabel}
                       className="grid grid-cols-2 bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
                     >
                       {(
                         [
-                          { id: 'portrait', label: 'Portrait' },
-                          { id: 'landscape', label: 'Landscape' },
+                          { id: 'portrait', label: ui.orientationPortrait },
+                          { id: 'landscape', label: ui.orientationLandscape },
                         ] as { id: LinedPaperOrientation; label: string }[]
                       ).map((opt) => {
                         const active = config.orientation === opt.id;
@@ -453,9 +498,9 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1">
                       <label htmlFor="lined-spacing-slider">
-                        {templateMeta.spacingControlLabel}
+                        {localizedTemplate.spacingControlLabel}
                       </label>
-                      <span className="text-[#2A9D8F] tabular-nums">
+                      <span className="text-[#2A9D8F] tabular-nums shrink-0">
                         {config.spacingMm.toFixed(1)} mm ({spacingPx96} px)
                       </span>
                     </div>
@@ -473,10 +518,10 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
 
                   <div>
                     <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1">
-                      <label htmlFor="lined-margin-slider">Margin Offset</label>
-                      <span className="text-[#2A9D8F] tabular-nums">
+                      <label htmlFor="lined-margin-slider">{ui.marginOffsetLabel}</label>
+                      <span className="text-[#2A9D8F] tabular-nums shrink-0">
                         {config.marginOffsetPx === 0
-                          ? 'Hidden (0 px)'
+                          ? ui.marginHidden
                           : `${config.marginOffsetPx} px (${marginMm} mm)`}
                       </span>
                     </div>
@@ -491,7 +536,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                       className="w-full h-2 rounded-lg bg-[#E2E8F0] dark:bg-slate-700 accent-[#2A9D8F] cursor-pointer"
                     />
                     <p className="mt-1 text-[11px] font-medium text-[#64748B] dark:text-slate-400">
-                      Set to 0 px to hide the vertical margin line.
+                      {ui.marginHint}
                     </p>
                   </div>
                 </div>
@@ -504,7 +549,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         htmlFor="lined-line-color"
                         className="text-xs font-extrabold text-[#0F1E36] dark:text-slate-200"
                       >
-                        Line Color
+                        {ui.lineColorLabel}
                       </label>
                       <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400 uppercase">
                         {config.lineColor}
@@ -515,7 +560,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         <button
                           key={`line-${hex}`}
                           type="button"
-                          aria-label={`Set line color ${hex}`}
+                          aria-label={`${ui.lineColorLabel} ${hex}`}
                           onClick={() => updateConfig('lineColor', hex)}
                           style={{ backgroundColor: hex }}
                           className={`w-7 h-7 rounded-lg border-2 cursor-pointer transition-transform ${
@@ -541,7 +586,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         htmlFor="lined-margin-color"
                         className="text-xs font-extrabold text-[#0F1E36] dark:text-slate-200"
                       >
-                        Margin / Accent Color
+                        {ui.marginColorLabel}
                       </label>
                       <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400 uppercase">
                         {config.marginColor}
@@ -552,7 +597,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         <button
                           key={`margin-${hex}`}
                           type="button"
-                          aria-label={`Set margin color ${hex}`}
+                          aria-label={`${ui.marginColorLabel} ${hex}`}
                           onClick={() => updateConfig('marginColor', hex)}
                           style={{ backgroundColor: hex }}
                           className={`w-7 h-7 rounded-lg border-2 cursor-pointer transition-transform ${
@@ -576,7 +621,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                 {/* 5. Optional Header, Footer & Multi-Page Controls */}
                 <div className="space-y-3 pt-2 border-t border-[#F1F5F9] dark:border-slate-800">
                   <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200">
-                    Header, Footer &amp; Pages
+                    {ui.headerFooterPagesHeading}
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-2.5">
@@ -585,7 +630,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         htmlFor="lined-left-header"
                         className="block text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1"
                       >
-                        Left Header
+                        {ui.leftHeaderLabel}
                       </label>
                       <input
                         id="lined-left-header"
@@ -593,7 +638,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         maxLength={50}
                         value={config.leftHeader}
                         onChange={(e) => updateConfig('leftHeader', e.target.value)}
-                        placeholder="Name: __________"
+                        placeholder={sheetPack.ui.leftHeaderPlaceholder}
                         className="w-full h-10 md:h-9 px-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-xs font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
                       />
                     </div>
@@ -602,7 +647,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         htmlFor="lined-right-header"
                         className="block text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1"
                       >
-                        Right Header
+                        {ui.rightHeaderLabel}
                       </label>
                       <input
                         id="lined-right-header"
@@ -610,7 +655,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                         maxLength={50}
                         value={config.rightHeader}
                         onChange={(e) => updateConfig('rightHeader', e.target.value)}
-                        placeholder="Date: ________"
+                        placeholder={sheetPack.ui.rightHeaderPlaceholder}
                         className="w-full h-10 md:h-9 px-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-xs font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
                       />
                     </div>
@@ -621,7 +666,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                       htmlFor="lined-footer-text"
                       className="block text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1"
                     >
-                      Footer Text (optional)
+                      {ui.footerTextLabel}
                     </label>
                     <input
                       id="lined-footer-text"
@@ -629,7 +674,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                       maxLength={80}
                       value={config.footerText}
                       onChange={(e) => updateConfig('footerText', e.target.value)}
-                      placeholder="e.g., Biology Class Notes · Fall Semester"
+                      placeholder={sheetPack.ui.footerTextPlaceholder}
                       className="w-full h-10 md:h-9 px-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-xs font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
                     />
                   </div>
@@ -641,16 +686,16 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                       onChange={(e) => updateConfig('includePageNumbers', e.target.checked)}
                       className="w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F]"
                     />
-                    <span>Include Page Numbers</span>
+                    <span>{ui.includePageNumbersLabel}</span>
                   </label>
 
                   <div>
                     <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-                      Download Pages Count
+                      {ui.pageCountLabel}
                     </span>
                     <div
                       role="group"
-                      aria-label="Download pages count"
+                      aria-label={ui.pageCountLabel}
                       className="grid grid-cols-5 gap-1.5"
                     >
                       {PAGE_COUNTS.map((cnt) => {
@@ -676,7 +721,7 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                 </div>
               </div>
 
-              {/* Desktop Export Actions Footer (mobile uses sticky bottom bar for PDF + PNG) */}
+              {/* Desktop Export Actions Footer */}
               <div className="hidden md:block px-4 sm:px-5 py-4 bg-[#FAF8F5] dark:bg-slate-800/40 border-t border-[#E2E8F0] dark:border-slate-800 space-y-2">
                 <button
                   type="button"
@@ -687,14 +732,14 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                   {downloadingPdf ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                      <span>Building Vector PDF...</span>
+                      <span>{ui.buildingPdfLabel}</span>
                     </>
                   ) : (
                     <>
                       <Download className="w-4 h-4 shrink-0" />
                       <span>
-                        Download Printable PDF ({config.pageCount}{' '}
-                        {config.pageCount === 1 ? 'Page' : 'Pages'})
+                        {ui.downloadPdfLabel} ({config.pageCount}{' '}
+                        {config.pageCount === 1 ? ui.pageSingular : ui.pagePlural})
                       </span>
                     </>
                   )}
@@ -710,12 +755,12 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                     {downloadingPng ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        <span>Saving 300 DPI PNG...</span>
+                        <span>{ui.savingPngLabel}</span>
                       </>
                     ) : (
                       <>
                         <ImageIcon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                        <span>Download Page Image (PNG)</span>
+                        <span>{ui.downloadPngLabel}</span>
                       </>
                     )}
                   </button>
@@ -729,12 +774,12 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                     {printing ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-                        <span>Preparing Print...</span>
+                        <span>{ui.preparingPrintLabel}</span>
                       </>
                     ) : (
                       <>
                         <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
-                        <span>Print</span>
+                        <span>{ui.printLabel}</span>
                       </>
                     )}
                   </button>
@@ -750,17 +795,17 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
         <AdSlot slotId="lined-paper-below-tool" format="leaderboard" />
       </div>
 
-      {/* SEO Comparison Table + Printing at Actual Size Tip + 5-Question FAQ */}
+      {/* Localized SEO Comparison Table + Printing Guide + 5-Question FAQ */}
       <section className="mt-8 sm:mt-12 space-y-6 sm:space-y-8">
         {/* Clean Template Comparison Table */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white">
-                Printable Paper Templates Compared
+                {ui.comparisonHeading}
               </h2>
               <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-                Click any template below to load its ruler-accurate defaults into the live preview.
+                {ui.comparisonSubtitle}
               </p>
             </div>
           </div>
@@ -769,14 +814,15 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-[#E2E8F0] dark:border-slate-800 text-[11px] sm:text-xs font-extrabold text-[#64748B] dark:text-slate-400">
-                  <th className="py-2.5 pr-3 sm:pr-4">Template</th>
-                  <th className="py-2.5 px-2.5 sm:px-4 whitespace-nowrap">Spacing</th>
-                  <th className="py-2.5 pl-2.5 sm:pl-4">Best For</th>
+                  <th className="py-2.5 pr-3 sm:pr-4">{ui.tableColTemplate}</th>
+                  <th className="py-2.5 px-2.5 sm:px-4 whitespace-nowrap">{ui.tableColSpacing}</th>
+                  <th className="py-2.5 pl-2.5 sm:pl-4">{ui.tableColBestFor}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9] dark:divide-slate-800/80">
                 {LINED_PAPER_TEMPLATES.map((tpl) => {
                   const isSelected = config.template === tpl.id;
+                  const tplCopy = uiPack.templates[tpl.id];
                   return (
                     <tr
                       key={tpl.id}
@@ -795,14 +841,14 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
                           }}
                           className="text-left hover:text-[#E63946] transition-colors cursor-pointer"
                         >
-                          {tpl.label}
+                          {tplCopy.label}
                         </button>
                       </td>
                       <td className="py-2.5 sm:py-3 px-2.5 sm:px-4 font-semibold text-[#2A9D8F] dark:text-[#6FD8C8] tabular-nums whitespace-nowrap">
-                        {tpl.spacingLabel}
+                        {tplCopy.spacingLabel}
                       </td>
                       <td className="py-2.5 sm:py-3 pl-2.5 sm:pl-4 text-[#475569] dark:text-slate-300">
-                        {tpl.bestFor}
+                        {tplCopy.bestFor}
                       </td>
                     </tr>
                   );
@@ -816,41 +862,25 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
           <article className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow self-start">
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white">
-              How to Print at Actual Size (100%)
+              {ui.printGuideHeading}
             </h2>
             <div className="mt-3 space-y-3 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-              <p>
-                Every Clorzilla PDF is built with true vector geometry at exact physical
-                millimeters—so <strong>8.7 mm Wide Ruled</strong>,{' '}
-                <strong>7.1 mm College Ruled</strong>, and <strong>5 mm Graph Paper</strong> match
-                a real physical ruler right off your printer.
-              </p>
+              <p>{ui.printGuideIntro}</p>
               <ol className="list-decimal pl-5 space-y-2 text-sm">
-                <li>
-                  Match your generator paper size (<strong>A4</strong>,{' '}
-                  <strong>US Letter</strong>, or <strong>US Legal</strong>) and orientation to the
-                  paper loaded in your tray.
-                </li>
-                <li>
-                  In your browser or PDF viewer print dialog, set <strong>Scale</strong> to{' '}
-                  <strong>Actual Size / 100%</strong> (turn off <em>Fit to Printable Area</em>).
-                </li>
-                <li>
-                  Set <strong>Margins</strong> to <strong>None</strong> or{' '}
-                  <strong>Default</strong>, and use standard 20–24 lb (80–90 gsm) paper with light
-                  ink-friendly line colors for crisp double-sided binders.
-                </li>
+                {ui.printGuideSteps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
               </ol>
             </div>
           </article>
 
-          {/* 5-Question FAQ Accordion (mirrors FAQPage JSON-LD schema) */}
+          {/* 5-Question Localized FAQ Accordion (mirrors FAQPage JSON-LD schema) */}
           <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white mb-4">
-              Frequently Asked Questions
+              {ui.faqHeading}
             </h2>
             <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800">
-              {LINED_PAPER_FAQS.map((faq, idx) => {
+              {seo.faqs.map((faq, idx) => {
                 const isOpen = openFaqIdx === idx;
                 return (
                   <div key={faq.question} className="py-3 first:pt-0 last:pb-0">
@@ -882,49 +912,81 @@ export const LinedPaperGeneratorView: React.FC<LinedPaperGeneratorViewProps> = (
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Action Bar (< 768px): Download PDF + Download PNG */}
+      {/* Mobile Sticky Bottom Action Bar (< 768px): [Print Set] + Download PDF + Download PNG + Print */}
       <div
         role="region"
-        aria-label="Lined paper export actions"
-        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        aria-label={ui.mobileRegionAria}
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-2.5 sm:px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-[540px] mx-auto grid grid-cols-2 gap-2">
+        <div className="max-w-[540px] mx-auto flex items-center gap-1.5 sm:gap-2">
+          {printSetCount > 0 && onOpenPrintSet && (
+            <button
+              type="button"
+              aria-label={`${t.printTray.title} (${printSetCount})`}
+              title={`${t.printTray.title} (${printSetCount})`}
+              onClick={onOpenPrintSet}
+              className="shrink-0 relative w-11 h-11 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#0F1E36] dark:text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-[#E63946]" />
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E63946] text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                {printSetCount}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPdf}
-            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Building PDF...</span>
+                <span className="truncate">{ui.mobileBuildingPdf}</span>
               </>
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Download PDF</span>
+                <span className="truncate">{ui.mobileDownloadPdf}</span>
               </>
             )}
           </button>
 
           <button
             type="button"
+            aria-label={ui.downloadPngLabel}
             disabled={downloadingPng}
             onClick={handleDownloadPng}
-            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPng ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-                <span>Saving PNG...</span>
+                <span className="truncate">{ui.mobileSavingPng}</span>
               </>
             ) : (
               <>
                 <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
-                <span>Download PNG</span>
+                <span className="truncate">{ui.mobileDownloadPng}</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            aria-label={ui.printLabel}
+            title={ui.printLabel}
+            disabled={printing}
+            onClick={handlePrint}
+            className="shrink-0 h-11 w-11 sm:w-auto sm:px-3.5 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-65 text-[#0F1E36] dark:text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {printing ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#E63946] shrink-0" />
+            ) : (
+              <Printer className="w-4 h-4 text-[#0F1E36] dark:text-[#FFB703] shrink-0" />
+            )}
+            <span className="hidden sm:inline">{ui.printLabel}</span>
           </button>
         </div>
       </div>

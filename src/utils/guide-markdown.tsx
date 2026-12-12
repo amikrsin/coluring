@@ -53,6 +53,7 @@ export function extractMarkdownToc(markdown: string): TocHeading[] {
 
 function isSafeLinkUrl(url: string): boolean {
   const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('//')) return false;
   return (
     trimmed.startsWith('https://') ||
     trimmed.startsWith('http://') ||
@@ -63,11 +64,12 @@ function isSafeLinkUrl(url: string): boolean {
 
 function isSafeImageUrl(url: string): boolean {
   const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('//')) return false;
   return (
     trimmed.startsWith('https://') ||
     trimmed.startsWith('http://') ||
     trimmed.startsWith('/') ||
-    trimmed.startsWith('data:image/')
+    /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)
   );
 }
 

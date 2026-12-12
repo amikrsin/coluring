@@ -1,5 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
-import { PaperSize } from '../types';
+import { Locale, PaperSize } from '../types';
+import { getMazeLocalePack } from '../data/maze-i18n';
+import { drawWrappedTitle } from './canvas-text';
+import { canvasToPngBlob, clampCanvasDimensions } from './download-file';
 
 export type MazeShape = 'rectangle' | 'circle' | 'triangle' | 'heart' | 'star';
 export type MazeDifficulty = 'preschool' | 'kids' | 'challenge' | 'expert';
@@ -7,6 +10,7 @@ export type MazeAlgorithm = 'backtracker' | 'hunt-and-kill' | 'kruskal';
 export type MazePlacement = 'top-bottom' | 'left-right' | 'edge-center';
 
 export interface MazeWorksheetConfig {
+  language: Locale;
   title: string;
   showNameDate: boolean;
   shape: MazeShape;
@@ -24,6 +28,7 @@ export interface MazeWorksheetConfig {
 }
 
 export const DEFAULT_MAZE_CONFIG: MazeWorksheetConfig = {
+  language: 'en',
   title: 'Maze Challenge',
   showNameDate: true,
   shape: 'rectangle',
@@ -694,8 +699,12 @@ export function renderMazePageToCanvas(
 ): void {
   const metrics = getMazePaperMetrics(config.paperSize);
   const aspect = metrics.widthPx300 / metrics.heightPx300;
-  const h = Math.round(targetLongSidePx);
-  const w = Math.round(targetLongSidePx * aspect);
+  const clamped = clampCanvasDimensions(
+    Math.round(targetLongSidePx * aspect),
+    Math.round(targetLongSidePx)
+  );
+  const w = clamped.width;
+  const h = clamped.height;
 
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
@@ -736,6 +745,8 @@ export function renderMazePageToCanvas(
   let cursorY = Math.round(170 * u);
   const contentW = w - marginX * 2;
 
+  const printed = getMazeLocalePack(config.language || 'en').printed;
+
   // 2. Optional Name & Date lines
   if (config.showNameDate) {
     const labelSize = Math.round(42 * u);
@@ -743,8 +754,8 @@ export function renderMazePageToCanvas(
     ctx.fillStyle = '#1E293B';
     ctx.textBaseline = 'alphabetic';
 
-    const nameLabel = 'Name:';
-    const dateLabel = 'Date:';
+    const nameLabel = printed.nameLabel;
+    const dateLabel = printed.dateLabel;
     const nameLabelW = ctx.measureText(nameLabel).width;
     const dateLabelW = ctx.measureText(dateLabel).width;
 
@@ -773,24 +784,34 @@ export function renderMazePageToCanvas(
     cursorY += Math.round(108 * u);
   }
 
-  // 3. Worksheet Title + Answer Key Badge
-  const baseTitle = config.title.trim() || 'Maze Challenge';
-  const displayTitle = showAnswerKey ? `${baseTitle} — Answer Key` : baseTitle;
-  const titleSize = Math.round(74 * u);
-  ctx.font = `800 ${titleSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = showAnswerKey ? '#E63946' : '#0F1E36';
+  // 3. Worksheet Title + Answer Key Badge (wraps cleanly onto up to 2 lines without squishing)
+  const baseTitle = config.title.trim() || printed.defaultTitle;
+  const displayTitle = showAnswerKey
+    ? `${baseTitle} — ${printed.answerKeyBadge}`
+    : baseTitle;
+  const titleMetrics = drawWrappedTitle(ctx, {
+    text: displayTitle,
+    centerX: w / 2,
+    topY: cursorY,
+    maxWidth: contentW,
+    baseFontSize: Math.round(74 * u),
+    minFontSize: Math.round(46 * u),
+    fontWeight: 800,
+    color: showAnswerKey ? '#E63946' : '#0F1E36',
+    maxLines: 2,
+    lineHeightRatio: 1.18,
+  });
+  cursorY += titleMetrics.totalHeight + Math.round(20 * u);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(displayTitle, w / 2, cursorY + Math.round(68 * u), contentW);
-  cursorY += Math.round(106 * u);
 
   // Subtle helper subtitle
   const subSize = Math.round(34 * u);
   ctx.font = `600 ${subSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#64748B';
   const helperLine = showAnswerKey
-    ? 'Verified solution path from Start (green) to Finish (red).'
-    : 'Follow the open paths from the green START arrow to the red FINISH arrow.';
+    ? printed.answerKeySubtitle
+    : printed.worksheetSubtitle;
   ctx.fillText(helperLine, w / 2, cursorY + Math.round(30 * u), contentW);
   cursorY += Math.round(72 * u);
 
@@ -909,7 +930,7 @@ export function renderMazePageToCanvas(
     kind: 'start' | 'finish'
   ) => {
     const color = kind === 'start' ? '#16A34A' : '#E63946';
-    const label = kind === 'start' ? 'START' : 'FINISH';
+    const label = kind === 'start' ? printed.startLabel : printed.finishLabel;
     const cx = originX + (cell.col + 0.5) * cellSize;
     const cy = originY + (cell.row + 0.5) * cellSize;
 
@@ -1011,32 +1032,20 @@ export function renderMazePageToCanvas(
   const footerY = h - Math.round(118 * u);
 
   ctx.textAlign = 'left';
-  ctx.fillText('clorzilla.com  •  Free Printable Maze Worksheet', marginX, footerY);
+  ctx.fillText(`clorzilla.com  •  ${printed.footerSubtitle}`, marginX, footerY);
 
   ctx.textAlign = 'right';
   const paperTag = config.paperSize === 'a4' ? 'A4' : 'US Letter';
-  const pageLabel = showAnswerKey ? 'Answer Key  •  ' : '';
+  const pageLabel = showAnswerKey ? `${printed.answerKeyBadge}  •  ` : '';
   ctx.fillText(`${pageLabel}${paperTag} • 300 DPI`, w - marginX, footerY);
 
   ctx.restore();
 }
 
-function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Failed to encode maze page image.'));
-          return;
-        }
-        blob
-          .arrayBuffer()
-          .then((buf) => resolve(new Uint8Array(buf)))
-          .catch(reject);
-      },
-      'image/png'
-    );
-  });
+async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await canvasToPngBlob(canvas);
+  const buf = await blob.arrayBuffer();
+  return new Uint8Array(buf);
 }
 
 /**
@@ -1055,26 +1064,32 @@ export async function generateMazePdfBytes(
   }
 
   const metrics = getMazePaperMetrics(config.paperSize);
+  const printed = getMazeLocalePack(config.language || 'en').printed;
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(config.title.trim() || 'Maze Challenge');
+  pdfDoc.setTitle(config.title.trim() || printed.defaultTitle);
   pdfDoc.setAuthor('Clorzilla (clorzilla.com)');
-  pdfDoc.setSubject('Free Printable 300 DPI Maze Worksheet');
-  pdfDoc.setCreator('Clorzilla Printable Maze Generator');
+  pdfDoc.setSubject(printed.pdfSubject);
+  pdfDoc.setCreator(printed.pdfCreator);
 
   const offscreen = document.createElement('canvas');
   const pagesToRender = config.includeAnswerKey ? [false, true] : [false];
 
-  for (const isAnswerKey of pagesToRender) {
-    renderMazePageToCanvas(offscreen, maze, config, isAnswerKey, metrics.heightPx300);
-    const pngBytes = await canvasToPngBytes(offscreen);
-    const pngImage = await pdfDoc.embedPng(pngBytes);
-    const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
-    page.drawImage(pngImage, {
-      x: 0,
-      y: 0,
-      width: metrics.widthPt,
-      height: metrics.heightPt,
-    });
+  try {
+    for (const isAnswerKey of pagesToRender) {
+      renderMazePageToCanvas(offscreen, maze, config, isAnswerKey, metrics.heightPx300);
+      const pngBytes = await canvasToPngBytes(offscreen);
+      const pngImage = await pdfDoc.embedPng(pngBytes);
+      const page = pdfDoc.addPage([metrics.widthPt, metrics.heightPt]);
+      page.drawImage(pngImage, {
+        x: 0,
+        y: 0,
+        width: metrics.widthPt,
+        height: metrics.heightPt,
+      });
+    }
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
   }
 
   return pdfDoc.save();
@@ -1098,19 +1113,13 @@ export async function generateMazePngBlob(
 
   const metrics = getMazePaperMetrics(config.paperSize);
   const offscreen = document.createElement('canvas');
-  renderMazePageToCanvas(offscreen, maze, config, showAnswerKey, metrics.heightPx300);
-
-  return new Promise((resolve, reject) => {
-    offscreen.toBlob((blob) => {
-      offscreen.width = 0;
-      offscreen.height = 0;
-      if (!blob) {
-        reject(new Error('Failed to encode maze PNG image.'));
-        return;
-      }
-      resolve(blob);
-    }, 'image/png');
-  });
+  try {
+    renderMazePageToCanvas(offscreen, maze, config, showAnswerKey, metrics.heightPx300);
+    return await canvasToPngBlob(offscreen);
+  } finally {
+    offscreen.width = 0;
+    offscreen.height = 0;
+  }
 }
 
 /**

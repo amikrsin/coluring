@@ -38,6 +38,21 @@ import {
 import { normalizeThemeLabel, slugify } from '../data/catalog-store';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getLineArtDataUri } from '../data/line-art';
+import { getTracingLocalePack } from '../data/letter-tracing-i18n';
+import { getMazeLocalePack } from '../data/maze-i18n';
+import { getMathLocalePack } from '../data/math-i18n';
+import { getLinedPaperLocalePack } from '../data/lined-paper-i18n';
+
+const TOOLS_MENU_HEADING: Record<Locale, string> = {
+  en: 'Free Printable Worksheet Tools',
+  es: 'Herramientas imprimibles gratuitas',
+  fr: 'Outils de fiches imprimables gratuits',
+  de: 'Kostenlose Druck-Werkzeuge',
+  pt: 'Ferramentas imprimíveis gratuitas',
+  it: 'Strumenti stampabili gratuiti',
+  nl: 'Gratis printbare werkblad-tools',
+  pl: 'Darmowe narzędzia do druku',
+};
 
 const SearchThumb: React.FC<{ sheet?: ColoringSheet; alt: string }> = ({ sheet, alt }) => {
   const [loaded, setLoaded] = useState(false);
@@ -756,6 +771,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-expanded={openMenu === 'tools'}
               className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                 openMenu === 'tools' ||
+                activeRoute === 'tools-index' ||
                 activeRoute === 'tool-letter-tracing' ||
                 activeRoute === 'tool-maze' ||
                 activeRoute === 'tool-math' ||
@@ -765,7 +781,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <Wrench className="w-3.5 h-3.5" />
-              Tools
+              {getTracingLocalePack(locale).ui.tools}
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${
                   openMenu === 'tools' ? 'rotate-180' : ''
@@ -901,12 +917,29 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {/* Mega Dropdown Drawer: Free Printable Tools */}
-        {openMenu === 'tools' && (
+        {openMenu === 'tools' && (() => {
+          const tracingPack = getTracingLocalePack(locale);
+          const mazePack = getMazeLocalePack(locale);
+          const mathPack = getMathLocalePack(locale);
+          const linedPack = getLinedPaperLocalePack(locale);
+          return (
           <div className="absolute left-0 right-0 bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 shadow-2xl z-40">
             <div className="max-w-[1280px] mx-auto px-8 py-6">
-              <h3 className="text-xs font-extrabold text-[#64748B] dark:text-slate-400 mb-3">
-                Free Printable Worksheet Tools
-              </h3>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-extrabold text-[#64748B] dark:text-slate-400">
+                  {TOOLS_MENU_HEADING[locale]}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate(locale === 'en' ? '/tools' : `/${locale}/tools`);
+                  }}
+                  className="text-xs font-extrabold text-[#E63946] hover:underline cursor-pointer"
+                >
+                  {t.sections.viewAll} →
+                </button>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <button
                   type="button"
@@ -925,10 +958,10 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
-                      Letter Tracing Generator
+                      {tracingPack.ui.pageTitle}
                     </div>
-                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
-                      Custom dotted, dashed &amp; cursive A–Z, numbers, and name worksheets in 300 DPI PDF.
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-2">
+                      {tracingPack.ui.pageSubtitle}
                     </div>
                   </div>
                 </button>
@@ -950,10 +983,10 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
-                      Printable Maze Generator
+                      {mazePack.ui.breadcrumbCurrent}
                     </div>
-                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
-                      Rectangle, Circle, Triangle, Heart &amp; Star mazes with Answer Key in 300 DPI PDF.
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-2">
+                      {mazePack.ui.subtitle}
                     </div>
                   </div>
                 </button>
@@ -975,10 +1008,10 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
-                      Math Worksheet Generator
+                      {mathPack.ui.breadcrumbCurrent}
                     </div>
-                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
-                      Addition, subtraction, multiplication, division &amp; mixed drills with Answer Key.
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-2">
+                      {mathPack.ui.subtitle}
                     </div>
                   </div>
                 </button>
@@ -1000,17 +1033,18 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-extrabold text-[#0F1E36] dark:text-white">
-                      Lined Paper Generator
+                      {linedPack.ui.breadcrumbCurrent}
                     </div>
-                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed">
-                      Wide, College, Primary, Graph, Dot Grid, Cornell &amp; Music sheets in vector PDF.
+                    <div className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 leading-relaxed line-clamp-2">
+                      {linedPack.ui.subtitle}
                     </div>
                   </div>
                 </button>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </nav>
 
       {/* Mobile & Tablet Collapsible Drawer (< 1024px) anchored below sticky header */}
@@ -1111,12 +1145,12 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="pt-1 border-t border-[#E2E8F0] dark:border-slate-800">
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] mb-2">
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>Free Printable Tools</span>
+                <span>{TOOLS_MENU_HEADING[locale]}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   {
-                    label: 'Letter Tracing',
+                    label: getTracingLocalePack(locale).ui.pageTitle,
                     path:
                       locale === 'en'
                         ? '/tools/letter-tracing-generator'
@@ -1124,7 +1158,7 @@ export const Header: React.FC<HeaderProps> = ({
                     icon: PenTool,
                   },
                   {
-                    label: 'Maze Generator',
+                    label: getMazeLocalePack(locale).ui.breadcrumbCurrent,
                     path:
                       locale === 'en'
                         ? '/tools/maze-generator'
@@ -1132,7 +1166,7 @@ export const Header: React.FC<HeaderProps> = ({
                     icon: GitFork,
                   },
                   {
-                    label: 'Math Worksheets',
+                    label: getMathLocalePack(locale).ui.breadcrumbCurrent,
                     path:
                       locale === 'en'
                         ? '/tools/math-worksheet-generator'
@@ -1140,7 +1174,7 @@ export const Header: React.FC<HeaderProps> = ({
                     icon: Calculator,
                   },
                   {
-                    label: 'Lined Paper',
+                    label: getLinedPaperLocalePack(locale).ui.breadcrumbCurrent,
                     path:
                       locale === 'en'
                         ? '/tools/lined-paper-generator'

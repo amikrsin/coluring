@@ -5,7 +5,9 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Globe,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Minus,
   PenTool,
@@ -19,6 +21,16 @@ import {
 import { Locale, PaperSize } from '../types';
 import { TranslationDictionary } from '../i18n/translations';
 import {
+  LETTER_TRACING_LOCALES,
+  LetterTracingFaqItem,
+  TRACING_LANGUAGE_ORDER,
+  TracingPresetItem,
+  findMatchingPresetId,
+  getTracingLocalePack,
+  isBuiltInTracingInstruction,
+  isBuiltInTracingTitle,
+} from '../data/letter-tracing-i18n';
+import {
   DEFAULT_TRACING_CONFIG,
   TracingFontStyle,
   TracingLineType,
@@ -31,83 +43,66 @@ import {
   printTracingWorksheet,
   renderTracingPageToCanvas,
 } from '../utils/letter-tracing-renderer';
+import { getToolsIndexPath } from '../data/tools-index-i18n';
+import { triggerBlobDownload } from '../utils/download-file';
 import { AdSlot } from './AdSlot';
 
-export interface LetterTracingFaqItem {
-  question: string;
-  answer: string;
-}
-
-export const LETTER_TRACING_FAQS: LetterTracingFaqItem[] = [
-  {
-    question: 'Are the generated letter tracing PDFs really free for teachers and parents?',
-    answer:
-      'Yes. Every worksheet you generate on Clorzilla is 100% free to download and print at 300 DPI for home practice, homeschooling, preschool, kindergarten, and classroom binders with no sign-up or paywall.',
-  },
-  {
-    question: 'Which paper size and printer settings should I choose for crisp dotted lines?',
-    answer:
-      'Select US Letter (8.5 × 11 in) for North America or A4 (210 × 297 mm) for international printers. In your print dialog, choose "Actual Size" or "100% Scale" so the primary 3-line handwriting guides keep accurate spacing for young learners.',
-  },
-  {
-    question: 'Can I create custom name tracing sheets or multi-page A–Z alphabet packs?',
-    answer:
-      'Yes. Click the "My Name" preset to type your child’s first and last name, or pick "A–Z Uppercase" or "a–z Lowercase" to automatically paginate the full alphabet into a single multi-page printable PDF.',
-  },
-];
-
-const PRESETS: { id: string; label: string; title: string; lines: string; repeat: number }[] = [
-  {
-    id: 'az-upper',
-    label: 'A–Z Uppercase',
-    title: 'Uppercase Alphabet Tracing (A–Z)',
-    lines: 'A\nB\nC\nD\nE\nF\nG\nH\nI\nJ\nK\nL\nM\nN\nO\nP\nQ\nR\nS\nT\nU\nV\nW\nX\nY\nZ',
-    repeat: 8,
-  },
-  {
-    id: 'az-lower',
-    label: 'a–z Lowercase',
-    title: 'Lowercase Alphabet Tracing (a–z)',
-    lines: 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq\nr\ns\nt\nu\nv\nw\nx\ny\nz',
-    repeat: 8,
-  },
-  {
-    id: 'numbers',
-    label: 'Numbers 1–10',
-    title: 'Numbers 1–10 Tracing Practice',
-    lines: '1\n2\n3\n4\n5\n6\n7\n8\n9\n10',
-    repeat: 8,
-  },
-  {
-    id: 'my-name',
-    label: 'My Name',
-    title: 'My Name Tracing Practice',
-    lines: 'Emma\nEmma\nEmma\nE m m a\nEmma\nEmma',
-    repeat: 3,
-  },
-];
+export type { LetterTracingFaqItem };
+export const LETTER_TRACING_FAQS: LetterTracingFaqItem[] = LETTER_TRACING_LOCALES.en.seo.faqs;
 
 interface LetterTracingGeneratorViewProps {
   locale: Locale;
   t: TranslationDictionary;
   paperSize: PaperSize;
+  printSetCount?: number;
+  onOpenPrintSet?: () => void;
   onChangePaperSize: (size: PaperSize) => void;
   onNavigate: (path: string) => void;
 }
 
 type MobileSettingsTab = 'content' | 'appearance' | 'paper';
 
+function toSafeFilenameSlug(input: string, fallback: string): string {
+  const cleaned = input
+    .trim()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'l')
+    .replace(/ß/g, 'ss')
+    .replace(/œ/g, 'oe')
+    .replace(/Œ/g, 'oe')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return cleaned || fallback;
+}
+
 export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProps> = ({
   locale,
   t,
   paperSize,
+  printSetCount = 0,
+  onOpenPrintSet,
   onChangePaperSize,
   onNavigate,
 }) => {
-  const [config, setConfig] = useState<TracingWorksheetConfig>(() => ({
-    ...DEFAULT_TRACING_CONFIG,
-    paperSize,
-  }));
+  const uiPack = getTracingLocalePack(locale);
+  const { ui, seo } = uiPack;
+
+  const [config, setConfig] = useState<TracingWorksheetConfig>(() => {
+    const initialPack = getTracingLocalePack(locale);
+    return {
+      ...DEFAULT_TRACING_CONFIG,
+      language: locale,
+      title: initialPack.defaultTitle,
+      instructionText: initialPack.defaultInstruction,
+      linesText: initialPack.starterLines,
+      paperSize: initialPack.defaultPaperSize,
+    };
+  });
+
   const [activePage, setActivePage] = useState(0);
   const [mobileTab, setMobileTab] = useState<MobileSettingsTab>('content');
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(true);
@@ -115,12 +110,84 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const userOverrodePaperRef = useRef(false);
+  const prevLocaleRef = useRef<Locale>(locale);
+  const prevGlobalPaperRef = useRef<PaperSize>(paperSize);
 
-  // Keep paper size synced with header/global toggle
+  const worksheetPack = getTracingLocalePack(config.language);
+
+  const applyWorksheetLanguage = (nextLang: Locale) => {
+    const nextPack = getTracingLocalePack(nextLang);
+    setConfig((prev) => {
+      const matchedPresetId = findMatchingPresetId(prev.linesText);
+      let nextLines = prev.linesText;
+      let nextTitle = prev.title;
+      let nextRepeat = prev.repeatPerRow;
+
+      if (matchedPresetId === 'starter') {
+        nextLines = nextPack.starterLines;
+      } else if (matchedPresetId) {
+        const equivalentPreset = nextPack.presets.find((p) => p.id === matchedPresetId);
+        if (equivalentPreset) {
+          nextLines = equivalentPreset.lines;
+          nextRepeat = equivalentPreset.repeat;
+          if (isBuiltInTracingTitle(prev.title)) {
+            nextTitle = equivalentPreset.title;
+          }
+        } else {
+          // e.g. switching from Special Letters preset to English (which has no Special Letters)
+          nextLines = nextPack.starterLines;
+          if (isBuiltInTracingTitle(prev.title)) {
+            nextTitle = nextPack.defaultTitle;
+          }
+        }
+      }
+
+      if (nextTitle === prev.title && isBuiltInTracingTitle(prev.title)) {
+        nextTitle = nextPack.defaultTitle;
+      }
+
+      const nextInstruction = isBuiltInTracingInstruction(prev.instructionText)
+        ? matchedPresetId === 'numbers'
+          ? nextPack.numbersInstruction
+          : nextPack.defaultInstruction
+        : prev.instructionText;
+
+      const nextPaperSize = userOverrodePaperRef.current
+        ? prev.paperSize
+        : nextPack.defaultPaperSize;
+
+      return {
+        ...prev,
+        language: nextLang,
+        title: nextTitle,
+        instructionText: nextInstruction,
+        linesText: nextLines,
+        repeatPerRow: nextRepeat,
+        paperSize: nextPaperSize,
+      };
+    });
+    setActivePage(0);
+  };
+
+  // Auto-sync worksheet language whenever the active site language route changes
   useEffect(() => {
-    setConfig((prev) => (prev.paperSize === paperSize ? prev : { ...prev, paperSize }));
+    if (prevLocaleRef.current !== locale) {
+      prevLocaleRef.current = locale;
+      applyWorksheetLanguage(locale);
+    }
+  }, [locale]);
+
+  // Respect explicit header paper-size toggle changes after initial mount
+  useEffect(() => {
+    if (prevGlobalPaperRef.current !== paperSize) {
+      prevGlobalPaperRef.current = paperSize;
+      userOverrodePaperRef.current = true;
+      setConfig((prev) => (prev.paperSize === paperSize ? prev : { ...prev, paperSize }));
+    }
   }, [paperSize]);
 
   const plan = useMemo(() => computeWorksheetPlan(config), [config]);
@@ -133,6 +200,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
 
   // Live crisp preview render (re-runs whenever any setting, page, or font load completes)
   useEffect(() => {
+    if (plan.isEmpty) return;
     let cancelled = false;
     const draw = () => {
       if (cancelled || !canvasRef.current) return;
@@ -145,7 +213,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
     return () => {
       cancelled = true;
     };
-  }, [config, activePage]);
+  }, [config, activePage, plan.isEmpty]);
 
   const updateConfig = <K extends keyof TracingWorksheetConfig>(
     key: K,
@@ -155,16 +223,23 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   };
 
   const handlePaperSizeSwitch = (nextSize: PaperSize) => {
+    userOverrodePaperRef.current = true;
+    prevGlobalPaperRef.current = nextSize;
     updateConfig('paperSize', nextSize);
     onChangePaperSize(nextSize);
   };
 
-  const handleApplyPreset = (preset: (typeof PRESETS)[number]) => {
+  const handleApplyPreset = (preset: TracingPresetItem) => {
     setConfig((prev) => ({
       ...prev,
       title: preset.title,
       linesText: preset.lines,
       repeatPerRow: preset.repeat,
+      instructionText: isBuiltInTracingInstruction(prev.instructionText)
+        ? preset.id === 'numbers'
+          ? worksheetPack.numbersInstruction
+          : worksheetPack.defaultInstruction
+        : prev.instructionText,
     }));
     setActivePage(0);
     if (preset.id === 'my-name') {
@@ -177,31 +252,55 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
     }
   };
 
+  const handleInsertDiacritic = (charToInsert: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setConfig((prev) => ({
+        ...prev,
+        linesText: (prev.linesText + charToInsert).slice(0, 2000),
+      }));
+      return;
+    }
+
+    const start = el.selectionStart ?? config.linesText.length;
+    const end = el.selectionEnd ?? config.linesText.length;
+    const nextText = (
+      config.linesText.slice(0, start) +
+      charToInsert +
+      config.linesText.slice(end)
+    ).slice(0, 2000);
+
+    updateConfig('linesText', nextText);
+    const nextCaret = Math.min(nextText.length, start + charToInsert.length);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(nextCaret, nextCaret);
+    });
+  };
+
   const handleResetDefaults = () => {
-    setConfig({ ...DEFAULT_TRACING_CONFIG, paperSize });
+    const resetPack = getTracingLocalePack(locale);
+    setConfig({
+      ...DEFAULT_TRACING_CONFIG,
+      language: locale,
+      title: resetPack.defaultTitle,
+      instructionText: resetPack.defaultInstruction,
+      linesText: resetPack.starterLines,
+      // Preserve global header paper size setting cleanly
+      paperSize,
+    });
     setActivePage(0);
   };
 
   const handleDownloadPdf = async () => {
-    if (downloadingPdf) return;
+    if (downloadingPdf || plan.isEmpty) return;
     setDownloadingPdf(true);
     try {
       const pdfBytes = await generateTracingWorksheetPdfBytes(config);
-      const safeSlug = (config.title.trim() || 'letter-tracing-practice')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60);
-      const fileName = `clorzilla-${safeSlug || 'letter-tracing'}-${config.paperSize}.pdf`;
+      const safeSlug = toSafeFilenameSlug(config.title, 'letter-tracing');
+      const fileName = `clorzilla-${safeSlug}-${config.language}-${config.paperSize}.pdf`;
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      triggerBlobDownload(blob, fileName);
     } catch {
       // Ignore transient browser download errors
     } finally {
@@ -210,25 +309,14 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   };
 
   const handleDownloadPng = async () => {
-    if (downloadingPng) return;
+    if (downloadingPng || plan.isEmpty) return;
     setDownloadingPng(true);
     try {
       const blob = await generateTracingPagePngBlob(config, activePage);
-      const safeSlug = (config.title.trim() || 'letter-tracing-practice')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 60);
+      const safeSlug = toSafeFilenameSlug(config.title, 'letter-tracing');
       const pageSuffix = plan.totalPages > 1 ? `-page-${activePage + 1}` : '';
-      const fileName = `clorzilla-${safeSlug || 'letter-tracing'}${pageSuffix}.png`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const fileName = `clorzilla-${safeSlug}-${config.language}${pageSuffix}.png`;
+      triggerBlobDownload(blob, fileName);
     } catch {
       // Ignore transient canvas export errors
     } finally {
@@ -237,7 +325,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   };
 
   const handlePrint = async () => {
-    if (printing) return;
+    if (printing || plan.isEmpty) return;
     setPrinting(true);
     try {
       await printTracingWorksheet(config);
@@ -254,16 +342,49 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
     onNavigate(path);
   };
 
-
   // Reusable settings sections (rendered stacked on desktop, tabbed on mobile)
   const contentControls = (
     <div className="space-y-4">
+      {/* Worksheet Language Quick Selector */}
+      <div>
+        <label
+          htmlFor="tracing-language-select"
+          className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
+        >
+          <Globe className="w-3.5 h-3.5 text-[#2A9D8F] shrink-0" />
+          <span>{ui.worksheetLanguage}</span>
+        </label>
+        <div className="relative">
+          <select
+            id="tracing-language-select"
+            value={config.language}
+            onChange={(e) => applyWorksheetLanguage(e.target.value as Locale)}
+            className="w-full h-10 pl-3 pr-9 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-bold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] appearance-none cursor-pointer"
+          >
+            {TRACING_LANGUAGE_ORDER.map((code) => {
+              const pack = LETTER_TRACING_LOCALES[code];
+              return (
+                <option key={code} value={code}>
+                  {pack.nativeName} ({pack.shortCode} ·{' '}
+                  {pack.defaultPaperSize === 'letter' ? t.pack.usLetter : 'A4'})
+                </option>
+              );
+            })}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]"
+          />
+        </div>
+      </div>
+
+      {/* Worksheet Title */}
       <div>
         <label
           htmlFor="tracing-title-input"
           className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5"
         >
-          Worksheet Title
+          {ui.worksheetTitle}
         </label>
         <input
           id="tracing-title-input"
@@ -271,7 +392,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           value={config.title}
           maxLength={80}
           onChange={(e) => updateConfig('title', e.target.value)}
-          placeholder="Letter Tracing Practice"
+          placeholder={worksheetPack.defaultTitle}
           className="w-full h-10 px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-semibold text-[#0F1E36] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
         />
       </div>
@@ -285,7 +406,13 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             onChange={(e) => updateConfig('showNameDate', e.target.checked)}
             className="w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F]"
           />
-          <span>Add Name &amp; Date lines</span>
+          <span>
+            {ui.addNameDate}{' '}
+            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              ({worksheetPack.nameLabel.replace(/:$/, '')} /{' '}
+              {worksheetPack.dateLabel.replace(/:$/, '')})
+            </span>
+          </span>
         </label>
 
         <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1E293B] dark:text-slate-200 cursor-pointer select-none">
@@ -295,49 +422,74 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             onChange={(e) => updateConfig('showInstruction', e.target.checked)}
             className="w-4 h-4 rounded border-[#CBD5E1] text-[#2A9D8F] focus:ring-[#2A9D8F] cursor-pointer accent-[#2A9D8F]"
           />
-          <span>Add Instruction line</span>
+          <span>{ui.addInstruction}</span>
         </label>
 
         {config.showInstruction && (
           <input
             type="text"
-            aria-label="Instruction line text"
+            aria-label={ui.addInstruction}
             value={config.instructionText}
             maxLength={120}
             onChange={(e) => updateConfig('instructionText', e.target.value)}
-            placeholder="Trace the letters carefully along the dotted lines."
+            placeholder={worksheetPack.defaultInstruction}
             className="w-full h-10 md:h-9 px-3 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-base md:text-xs font-medium text-[#475569] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2A9D8F]"
           />
         )}
       </div>
 
-      {/* Multi-line Textarea + Quick Presets */}
+      {/* Multi-line Textarea + Language-Specific Quick Presets + Quick-Insert Accent Bar */}
       <div>
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <label
             htmlFor="tracing-lines-textarea"
             className="text-xs font-extrabold text-[#0F1E36] dark:text-slate-200"
           >
-            Type one letter or word per line
+            {ui.linesPrompt}
           </label>
-          <span className="text-[11px] font-bold text-[#64748B] dark:text-slate-400 tabular-nums">
-            {plan.parsedLines.length} {plan.parsedLines.length === 1 ? 'row' : 'rows'} ·{' '}
-            {plan.totalPages} {plan.totalPages === 1 ? 'page' : 'pages'}
+          <span className="text-[11px] font-bold text-[#64748B] dark:text-slate-400 tabular-nums shrink-0">
+            {plan.parsedLines.length}{' '}
+            {plan.parsedLines.length === 1 ? ui.rowSingular : ui.rowPlural} · {plan.totalPages}{' '}
+            {plan.totalPages === 1 ? ui.pageSingular : ui.pagePlural}
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 mb-2">
-          {PRESETS.map((preset) => (
+        {/* Dynamic Presets for Active Worksheet Language */}
+        <div className="flex flex-wrap gap-1.5 mb-2.5">
+          {worksheetPack.presets.map((preset) => (
             <button
-              key={preset.id}
+              key={`${config.language}-${preset.id}`}
               type="button"
               onClick={() => handleApplyPreset(preset)}
-              className="h-9 px-3 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#2A9D8F] hover:text-white border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#0F1E36] dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#2A9D8F] hover:text-white border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#0F1E36] dark:text-slate-200 transition-colors cursor-pointer"
             >
               {preset.label}
             </button>
           ))}
         </div>
+
+        {/* Quick-Insert Diacritic / Special Character Bar for Non-English Languages */}
+        {worksheetPack.diacritics.length > 0 && (
+          <div className="mb-2 rounded-xl bg-[#FAF8F5] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700 p-2">
+            <div className="text-[11px] font-bold text-[#475569] dark:text-slate-300 mb-1.5">
+              {ui.quickInsertAccents}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {worksheetPack.diacritics.map((char) => (
+                <button
+                  key={`${config.language}-char-${char}`}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInsertDiacritic(char)}
+                  aria-label={`Insert ${char}`}
+                  className="min-w-[30px] h-8 px-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-[#0F1E36] hover:text-white active:scale-95 border border-[#CBD5E1] dark:border-slate-700 text-xs font-extrabold text-[#0F1E36] dark:text-slate-100 transition-all cursor-pointer flex items-center justify-center"
+                >
+                  {char}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <textarea
           ref={textareaRef}
@@ -346,7 +498,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           maxLength={2000}
           value={config.linesText}
           onChange={(e) => updateConfig('linesText', e.target.value)}
-          placeholder={'A\nA\na\na\nB\nb'}
+          placeholder={worksheetPack.starterLines}
           className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-base md:text-sm font-mono font-medium text-[#0F1E36] dark:text-white leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2A9D8F] resize-y"
         />
       </div>
@@ -358,10 +510,10 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             htmlFor="tracing-repeat-input"
             className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200"
           >
-            Repeat per row
+            {ui.repeatPerRow}
           </label>
           <span className="text-[11px] text-[#64748B] dark:text-slate-400">
-            1 to 12 times (auto-fits width)
+            {ui.repeatHint}
           </span>
         </div>
         <div className="inline-flex items-center gap-1 bg-[#FAF8F5] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 rounded-xl p-1 shrink-0">
@@ -411,14 +563,14 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
       {/* Font Style */}
       <div>
         <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-          Font Style
+          {ui.fontStyle}
         </span>
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { id: 'print-dashed', label: 'Print Dashed', sample: 'Aa' },
-              { id: 'dotted', label: 'Dotted Trace', sample: 'Aa' },
-              { id: 'cursive-dashed', label: 'Cursive Dashed', sample: 'Aa' },
+              { id: 'print-dashed', label: ui.fontPrintDashed, sample: 'Aa' },
+              { id: 'dotted', label: ui.fontDotted, sample: 'Aa' },
+              { id: 'cursive-dashed', label: ui.fontCursiveDashed, sample: 'Aa' },
             ] as { id: TracingFontStyle; label: string; sample: string }[]
           ).map((opt) => {
             const active = config.fontStyle === opt.id;
@@ -435,8 +587,13 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                 }`}
               >
                 <span
-                  className={`text-base font-bold leading-none ${
-                    opt.id === 'cursive-dashed' ? 'italic font-serif' : ''
+                  style={
+                    opt.id === 'cursive-dashed'
+                      ? { fontFamily: '"Dancing Script", cursive' }
+                      : undefined
+                  }
+                  className={`leading-none font-bold ${
+                    opt.id === 'cursive-dashed' ? 'text-xl' : 'text-base'
                   } ${opt.id === 'dotted' ? 'tracking-widest' : ''}`}
                 >
                   {opt.sample}
@@ -451,25 +608,25 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
       {/* Line Type */}
       <div>
         <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-          Line Type
+          {ui.lineType}
         </span>
         <div className="grid grid-cols-1 gap-1.5">
           {(
             [
               {
                 id: 'primary-3-line',
-                label: 'Primary 3-Line Guide',
-                sub: 'Solid top & baseline + dashed midline',
+                label: ui.linePrimaryLabel,
+                sub: ui.linePrimarySub,
               },
               {
                 id: 'baseline-only',
-                label: 'Baseline Only',
-                sub: 'Single bottom guide line',
+                label: ui.lineBaselineLabel,
+                sub: ui.lineBaselineSub,
               },
               {
                 id: 'none',
-                label: 'No Lines',
-                sub: 'Clean open tracing page',
+                label: ui.lineNoneLabel,
+                sub: ui.lineNoneSub,
               },
             ] as { id: TracingLineType; label: string; sub: string }[]
           ).map((opt) => {
@@ -509,14 +666,14 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
       {/* Row Size */}
       <div>
         <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-          Row Size
+          {ui.rowSize}
         </span>
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { id: 'preschool', label: 'Preschool', sub: 'Large' },
-              { id: 'primary', label: 'Primary', sub: 'Medium' },
-              { id: 'elementary', label: 'Elementary', sub: 'Small' },
+              { id: 'preschool', label: ui.rowPreschool, sub: ui.rowPreschoolSub },
+              { id: 'primary', label: ui.rowPrimary, sub: ui.rowPrimarySub },
+              { id: 'elementary', label: ui.rowElementary, sub: ui.rowElementarySub },
             ] as { id: TracingRowSize; label: string; sub: string }[]
           ).map((opt) => {
             const active = config.rowSize === opt.id;
@@ -555,16 +712,16 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             htmlFor="tracing-spacing-slider"
             className="text-xs font-extrabold text-[#0F1E36] dark:text-slate-200"
           >
-            Letter Spacing
+            {ui.letterSpacing}
           </label>
           <span className="text-xs font-bold text-[#2A9D8F] tabular-nums">
             {config.letterSpacing <= 1
-              ? 'Tight'
+              ? ui.spacingTight
               : config.letterSpacing <= 4
-              ? 'Standard'
+              ? ui.spacingStandard
               : config.letterSpacing <= 7
-              ? 'Wide'
-              : 'Extra Wide'}
+              ? ui.spacingWide
+              : ui.spacingExtraWide}
           </span>
         </div>
         <input
@@ -578,8 +735,8 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
           className="w-full h-2 rounded-lg bg-[#E2E8F0] dark:bg-slate-700 accent-[#2A9D8F] cursor-pointer"
         />
         <div className="flex justify-between text-[10px] font-semibold text-[#64748B] dark:text-slate-400 mt-1">
-          <span>Tight</span>
-          <span>Wide</span>
+          <span>{ui.spacingTight}</span>
+          <span>{ui.spacingWide}</span>
         </div>
       </div>
     </div>
@@ -591,11 +748,11 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         {/* Paper Format */}
         <div>
           <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-            Paper Format
+            {ui.paperFormat}
           </span>
           <div
             role="group"
-            aria-label="Paper format"
+            aria-label={ui.paperFormat}
             className="grid grid-cols-2 bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
           >
             <button
@@ -628,17 +785,17 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         {/* Orientation */}
         <div>
           <span className="block text-xs font-extrabold text-[#0F1E36] dark:text-slate-200 mb-1.5">
-            Orientation
+            {ui.orientation}
           </span>
           <div
             role="group"
-            aria-label="Paper orientation"
+            aria-label={ui.orientation}
             className="grid grid-cols-2 bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-1 gap-1"
           >
             {(
               [
-                { id: 'portrait', label: 'Portrait' },
-                { id: 'landscape', label: 'Landscape' },
+                { id: 'portrait', label: ui.portrait },
+                { id: 'landscape', label: ui.landscape },
               ] as { id: TracingOrientation; label: string }[]
             ).map((opt) => (
               <button
@@ -663,20 +820,20 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
       <div className="hidden md:flex flex-col gap-2.5 pt-1">
         <button
           type="button"
-          disabled={downloadingPdf}
+          disabled={downloadingPdf || plan.isEmpty}
           onClick={handleDownloadPdf}
-          className="w-full h-12 px-3 lg:px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+          className="w-full h-12 px-3 lg:px-5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer whitespace-nowrap"
         >
           {downloadingPdf ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>Building 300 DPI PDF...</span>
+              <span>{ui.buildingPdf300}</span>
             </>
           ) : (
             <>
               <Download className="w-4 h-4 shrink-0" />
               <span>
-                Download Free PDF ({config.paperSize === 'a4' ? 'A4' : t.pack.usLetter})
+                {ui.downloadFreePdf} ({config.paperSize === 'a4' ? 'A4' : t.pack.usLetter})
               </span>
             </>
           )}
@@ -684,38 +841,38 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
 
         <button
           type="button"
-          disabled={downloadingPng}
+          disabled={downloadingPng || plan.isEmpty}
           onClick={handleDownloadPng}
-          className="w-full h-11 px-3 lg:px-4 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-65 text-[#0F1E36] dark:text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          className="w-full h-11 px-3 lg:px-4 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-[#0F1E36] dark:text-white text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
         >
           {downloadingPng ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span>Saving 300 DPI PNG...</span>
+              <span>{ui.savingPng300}</span>
             </>
           ) : (
             <>
               <ImageIcon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-              <span>Download Page Image (PNG)</span>
+              <span>{ui.downloadPngDesktop}</span>
             </>
           )}
         </button>
 
         <button
           type="button"
-          disabled={printing}
+          disabled={printing || plan.isEmpty}
           onClick={handlePrint}
-          className="w-full h-11 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-65 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="w-full h-11 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           {printing ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-              <span>Preparing Print...</span>
+              <span>{ui.preparingPrint}</span>
             </>
           ) : (
             <>
               <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
-              <span>Print Worksheet</span>
+              <span>{ui.printWorksheet}</span>
             </>
           )}
         </button>
@@ -724,52 +881,63 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
   );
 
   return (
-    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-24 md:pb-8">
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4"
+        className="flex items-center gap-1.5 text-xs font-semibold text-[#64748B] dark:text-slate-400 mb-3 sm:mb-4 min-w-0"
       >
         <a
           href={`/${locale}/`}
           onClick={(e) => handleAnchorNav(e, `/${locale}/`)}
-          className="hover:text-[#E63946] transition-colors"
+          className="hover:text-[#E63946] transition-colors shrink-0"
         >
-          Home
+          {ui.home}
         </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <span className="text-[#475569] dark:text-slate-300">Tools</span>
+        <a
+          href={getToolsIndexPath(locale)}
+          onClick={(e) => handleAnchorNav(e, getToolsIndexPath(locale))}
+          className="hover:text-[#E63946] transition-colors shrink-0"
+        >
+          {ui.tools}
+        </a>
         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        <span className="text-[#0F1E36] dark:text-white font-bold truncate">
-          Letter Tracing Worksheet Generator
+        <span className="text-[#0F1E36] dark:text-white font-bold truncate min-w-0">
+          {ui.pageTitle}
         </span>
       </nav>
 
       {/* Clean Compact Page Header */}
       <header className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="max-w-2xl">
+        <div className="max-w-2xl min-w-0">
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#0F1E36] dark:text-white leading-tight">
-            Letter Tracing Worksheet Generator
+            {ui.pageTitle}
           </h1>
           <p className="mt-1.5 text-sm sm:text-base text-[#475569] dark:text-slate-300 leading-relaxed">
-            Create custom dotted, dashed, or cursive handwriting sheets for kids in seconds.
-            Download crisp 300 DPI PDFs in US Letter or A4 — free, zero sign-up.
+            {ui.pageSubtitle}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleResetDefaults}
-          className="self-start sm:self-auto h-9 px-3 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2A9D8F] text-xs font-bold text-[#475569] dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Defaults</span>
-        </button>
+        <div className="flex flex-col sm:items-end gap-1 shrink-0">
+          <button
+            type="button"
+            title={ui.resetDefaultsPaperNote}
+            onClick={handleResetDefaults}
+            className="self-start sm:self-auto h-9 px-3 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2A9D8F] text-xs font-bold text-[#475569] dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{ui.resetDefaults}</span>
+          </button>
+          <span className="text-[11px] text-[#64748B] dark:text-slate-400 sm:text-right max-w-[260px] leading-snug">
+            {ui.resetDefaultsPaperNote}
+          </span>
+        </div>
       </header>
 
       {/* Main Responsive Generator Grid: Preview Left (7-8 cols) + Settings Right (4-5 cols) */}
       <section
-        aria-label="Worksheet generator studio"
+        aria-label={ui.pageTitle}
         className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-7 items-start"
       >
         {/* LEFT COLUMN (7–8 cols on md/lg): Live A4 / US Letter Worksheet Preview */}
@@ -780,8 +948,9 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               <div className="flex items-center gap-2 text-xs font-bold text-[#475569] dark:text-slate-300">
                 <FileText className="w-4 h-4 text-[#2A9D8F] shrink-0" />
                 <span>
-                  Live Preview · {config.paperSize === 'a4' ? 'A4' : t.pack.usLetter} ·{' '}
-                  {config.orientation === 'landscape' ? 'Landscape' : 'Portrait'} · 300 DPI
+                  {ui.livePreview} · {worksheetPack.nativeName} ·{' '}
+                  {config.paperSize === 'a4' ? 'A4' : t.pack.usLetter} ·{' '}
+                  {config.orientation === 'landscape' ? ui.landscape : ui.portrait} · 300 DPI
                 </span>
               </div>
 
@@ -797,7 +966,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
                     <ChevronLeft className="w-4 h-4" />
                   </button>
                   <span className="px-2 text-xs font-extrabold tabular-nums text-[#0F1E36] dark:text-white">
-                    Page {activePage + 1} / {plan.totalPages}
+                    {ui.pageCounter(activePage + 1, plan.totalPages)}
                   </span>
                   <button
                     type="button"
@@ -815,17 +984,41 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             </div>
 
             {/* Paper Stage */}
-            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-slate-800 p-3 sm:p-5 flex items-center justify-center">
-              <canvas
-                ref={canvasRef}
-                aria-label="Live printable letter tracing worksheet preview"
-                className="block max-w-full w-auto h-auto max-h-[46vh] sm:max-h-[56vh] md:max-h-[78vh] bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]"
-              />
+            <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-slate-800 p-3 sm:p-5 flex items-center justify-center min-h-[260px]">
+              {plan.isEmpty ? (
+                <div className="max-w-sm text-center py-8 px-4 space-y-3">
+                  <div className="w-11 h-11 mx-auto rounded-2xl bg-[#2A9D8F]/12 text-[#2A9D8F] flex items-center justify-center">
+                    <Type className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-extrabold text-[#0F1E36] dark:text-white">
+                    {ui.emptyPreviewTitle}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+                    {ui.emptyPreviewMessage}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => updateConfig('linesText', worksheetPack.starterLines)}
+                    className="h-10 px-4 rounded-xl bg-[#2A9D8F] hover:bg-[#21867A] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{ui.emptyPreviewCta}</span>
+                  </button>
+                </div>
+              ) : (
+                <canvas
+                  ref={canvasRef}
+                  aria-label={ui.livePreview}
+                  className={`block max-w-full w-auto h-auto max-h-[46vh] sm:max-h-[56vh] ${
+                    printSetCount > 0 ? 'md:max-h-[64vh] xl:max-h-[68vh]' : 'md:max-h-[78vh]'
+                  } bg-white rounded-lg border border-[#E2E8F0] shadow-[0_6px_24px_rgba(15,30,54,0.08)]`}
+                />
+              )}
             </div>
           </div>
         </div>
 
-        {/* RIGHT COLUMN (4–5 cols on md/lg): Unified Responsive Settings Panel (single DOM tree — zero duplicate IDs) */}
+        {/* RIGHT COLUMN (4–5 cols on md/lg): Unified Responsive Settings Panel */}
         <div className="md:col-span-5 lg:col-span-4">
           <div className="rounded-2xl md:rounded-none bg-white md:bg-transparent dark:bg-slate-900 md:dark:bg-transparent border md:border-0 border-[#E2E8F0] dark:border-slate-800 paper-card-shadow md:shadow-none overflow-hidden md:overflow-visible">
             {/* Mobile-only collapsible header */}
@@ -837,7 +1030,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             >
               <span className="flex items-center gap-2 text-sm font-extrabold text-[#0F1E36] dark:text-white">
                 <Sliders className="w-4 h-4 text-[#2A9D8F]" />
-                <span>Customize Worksheet</span>
+                <span>{ui.customizeWorksheet}</span>
               </span>
               <ChevronDown
                 className={`w-4 h-4 text-[#64748B] transition-transform ${
@@ -850,14 +1043,14 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
             {mobileSettingsOpen && (
               <div
                 role="tablist"
-                aria-label="Worksheet settings tabs"
+                aria-label={ui.customizeWorksheet}
                 className="md:hidden grid grid-cols-3 p-1.5 gap-1 bg-[#FAF8F5] dark:bg-slate-800/40 border-b border-[#E2E8F0] dark:border-slate-800"
               >
                 {(
                   [
-                    { id: 'content', label: 'Content', icon: Type },
-                    { id: 'appearance', label: 'Style', icon: Sparkles },
-                    { id: 'paper', label: 'Paper', icon: FileText },
+                    { id: 'content', label: ui.tabContent, icon: Type },
+                    { id: 'appearance', label: ui.tabStyle, icon: Sparkles },
+                    { id: 'paper', label: ui.tabPaper, icon: FileText },
                   ] as { id: MobileSettingsTab; label: string; icon: typeof Type }[]
                 ).map((tab) => {
                   const Icon = tab.icon;
@@ -883,7 +1076,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               </div>
             )}
 
-            {/* Single-instance Settings Sections (tabbed on mobile when expanded, stacked cards on desktop) */}
+            {/* Single-instance Settings Sections */}
             <div className={`${mobileSettingsOpen ? 'block' : 'hidden md:block'} md:space-y-4`}>
               <div
                 className={`${
@@ -892,7 +1085,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               >
                 <h2 className="hidden md:flex text-sm font-extrabold text-[#0F1E36] dark:text-white items-center gap-2 mb-3.5 pb-2.5 border-b border-[#F1F5F9] dark:border-slate-800">
                   <Type className="w-4 h-4 text-[#E63946]" />
-                  <span>Page Content</span>
+                  <span>{ui.sectionContent}</span>
                 </h2>
                 {contentControls}
               </div>
@@ -904,7 +1097,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               >
                 <h2 className="hidden md:flex text-sm font-extrabold text-[#0F1E36] dark:text-white items-center gap-2 mb-3.5 pb-2.5 border-b border-[#F1F5F9] dark:border-slate-800">
                   <PenTool className="w-4 h-4 text-[#2A9D8F]" />
-                  <span>Appearance</span>
+                  <span>{ui.sectionAppearance}</span>
                 </h2>
                 {appearanceControls}
               </div>
@@ -916,7 +1109,7 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
               >
                 <h2 className="hidden md:flex text-sm font-extrabold text-[#0F1E36] dark:text-white items-center gap-2 mb-3.5 pb-2.5 border-b border-[#F1F5F9] dark:border-slate-800">
                   <FileText className="w-4 h-4 text-[#0F1E36] dark:text-[#FFB703]" />
-                  <span>Paper &amp; Export</span>
+                  <span>{ui.sectionPaperExport}</span>
                 </h2>
                 {paperControls}
               </div>
@@ -925,52 +1118,30 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         </div>
       </section>
 
-      {/* Non-intrusive AdSense Slot (automatically collapses when unfilled) */}
+      {/* Non-intrusive AdSense Slot */}
       <div className="my-8">
         <AdSlot slotId="letter-tracing-below-tool" format="leaderboard" />
       </div>
 
-      {/* SEO Editorial Guide (~200 words) + 3-Question FAQ */}
+      {/* Localized SEO Editorial Guide + 3-Question FAQ Accordion */}
       <section className="mt-8 sm:mt-12 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
         <article className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white">
-            How to Use This Letter Tracing Generator
+            {seo.guideHeading}
           </h2>
           <div className="mt-3 space-y-3 text-sm sm:text-[15px] text-[#475569] dark:text-slate-300 leading-relaxed">
-            <p>
-              Creating tailored handwriting worksheets takes less than a minute. Start by typing
-              any letters, sight words, numbers, or your child’s name into the text box—one item
-              per line—or tap a quick preset such as <strong>A–Z Uppercase</strong>,{' '}
-              <strong>a–z Lowercase</strong>, <strong>Numbers 1–10</strong>, or{' '}
-              <strong>My Name</strong>. Choose how many times each row repeats, then pick your
-              preferred tracing style: classic single-stroke <strong>Print Dashed</strong>,{' '}
-              <strong>Dotted Trace</strong>, or slanted <strong>Cursive Dashed</strong>.
-            </p>
-            <p>
-              Match the guide lines and row height to your learner’s stage. Beginners in preschool
-              and pre-K benefit most from <strong>Preschool (Large)</strong> rows with the{' '}
-              <strong>Primary 3-Line Guide</strong> (solid sky and baseline with a dashed midline),
-              while older kids practicing neatness can switch to <strong>Primary</strong> or{' '}
-              <strong>Elementary</strong> rows and adjust letter spacing as their control grows.
-            </p>
-            <p>
-              <strong>Printing Tips:</strong> Select <strong>US Letter</strong> or{' '}
-              <strong>A4</strong> to match your paper tray, then click{' '}
-              <strong>Download Free PDF</strong> for a sharp 300 DPI file. In your print settings,
-              choose <em>Actual Size (100%)</em> on 90–120 gsm matte paper—or slip finished pages
-              into clear dry-erase pockets so kids can practice again and again with whiteboard
-              markers.
-            </p>
+            {seo.guideParagraphs.map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
           </div>
         </article>
 
-        {/* 3-Question FAQ Accordion (mirrors FAQPage JSON-LD schema) */}
         <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 p-5 sm:p-7 paper-card-shadow">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white mb-4">
-            Frequently Asked Questions
+            {seo.faqHeading}
           </h2>
           <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800">
-            {LETTER_TRACING_FAQS.map((faq, idx) => {
+            {seo.faqs.map((faq, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
                 <div key={faq.question} className="py-3 first:pt-0 last:pb-0">
@@ -1001,49 +1172,75 @@ export const LetterTracingGeneratorView: React.FC<LetterTracingGeneratorViewProp
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Export Bar (< 768px): Download PDF + Download PNG */}
+      {/* Mobile Sticky Bottom Export Bar (< 768px): Download PDF + PNG + Print (+ compact Print Set badge) */}
       <div
         role="region"
-        aria-label="Worksheet export actions"
+        aria-label={ui.sectionPaperExport}
         className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1320]/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 shadow-[0_-6px_24px_rgba(15,30,54,0.08)] px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-[540px] mx-auto grid grid-cols-2 gap-2">
+        <div className="max-w-[540px] mx-auto flex items-center gap-2">
+          {printSetCount > 0 && onOpenPrintSet && (
+            <button
+              type="button"
+              onClick={onOpenPrintSet}
+              aria-label={`Open Print Set (${printSetCount})`}
+              className="relative h-11 w-11 rounded-xl bg-[#FFC233] hover:bg-[#FFB703] text-[#0F1E36] flex items-center justify-center shrink-0 shadow-sm cursor-pointer"
+            >
+              <Layers className="w-4 h-4" strokeWidth={2.5} />
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-[#0F1E36] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                {printSetCount}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
-            disabled={downloadingPdf}
+            disabled={downloadingPdf || plan.isEmpty}
             onClick={handleDownloadPdf}
-            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#E63946] hover:bg-[#D62839] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
           >
             {downloadingPdf ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Building PDF...</span>
+                <span className="truncate">{ui.buildingPdfShort}</span>
               </>
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Download PDF</span>
+                <span className="truncate">{ui.downloadPdfShort}</span>
               </>
             )}
           </button>
 
           <button
             type="button"
-            disabled={downloadingPng}
+            disabled={downloadingPng || plan.isEmpty}
             onClick={handleDownloadPng}
-            className="min-w-0 h-11 px-2.5 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-65 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+            aria-label={ui.downloadPngDesktop}
+            className="h-11 px-3 sm:px-3.5 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             {downloadingPng ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
-                <span>Saving PNG...</span>
-              </>
+              <Loader2 className="w-4 h-4 animate-spin text-[#FFB703] shrink-0" />
             ) : (
-              <>
-                <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
-                <span>Download PNG</span>
-              </>
+              <ImageIcon className="w-4 h-4 text-[#FFB703] shrink-0" />
             )}
+            <span>PNG</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={printing || plan.isEmpty}
+            onClick={handlePrint}
+            aria-label={ui.printWorksheet}
+            title={ui.printWorksheet}
+            className="h-11 px-2.5 sm:px-3 rounded-xl bg-white dark:bg-slate-800 hover:border-[#2A9D8F] border border-[#CBD5E1] dark:border-slate-700 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-[#0F1E36] dark:text-white text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {printing ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#2A9D8F] shrink-0" />
+            ) : (
+              <Printer className="w-4 h-4 text-[#2A9D8F] shrink-0" />
+            )}
+            <span className="hidden xs:inline sm:inline">{ui.printShort}</span>
           </button>
         </div>
       </div>

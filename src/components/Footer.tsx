@@ -2,6 +2,10 @@ import React from 'react';
 import { Palette } from 'lucide-react';
 import { Locale } from '../types';
 import { SUPPORTED_LOCALES, TranslationDictionary } from '../i18n/translations';
+import { getTracingLocalePack } from '../data/letter-tracing-i18n';
+import { getMazeLocalePack } from '../data/maze-i18n';
+import { getMathLocalePack } from '../data/math-i18n';
+import { getLinedPaperLocalePack } from '../data/lined-paper-i18n';
 
 interface FooterProps {
   locale: Locale;
@@ -139,7 +143,7 @@ export const Footer: React.FC<FooterProps> = ({
                 }
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Letter Tracing Generator
+                {getTracingLocalePack(locale).ui.pageTitle}
               </button>
               <button
                 type="button"
@@ -152,7 +156,7 @@ export const Footer: React.FC<FooterProps> = ({
                 }
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Maze Generator
+                {getMazeLocalePack(locale).ui.breadcrumbCurrent}
               </button>
               <button
                 type="button"
@@ -165,7 +169,7 @@ export const Footer: React.FC<FooterProps> = ({
                 }
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Math Worksheet Generator
+                {getMathLocalePack(locale).ui.breadcrumbCurrent}
               </button>
               <button
                 type="button"
@@ -178,7 +182,7 @@ export const Footer: React.FC<FooterProps> = ({
                 }
                 className="text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
-                Lined Paper Generator
+                {getLinedPaperLocalePack(locale).ui.breadcrumbCurrent}
               </button>
               <button
                 type="button"
