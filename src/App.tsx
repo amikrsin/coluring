@@ -24,6 +24,7 @@ import {
   ColoringSheet,
   Locale,
   PaperSize,
+  SheetPersonalization,
   StaticCatalogDocument,
   ThemeMode,
 } from './types';
@@ -99,6 +100,7 @@ const AdminDashboard = lazy(() =>
 const STORAGE_PAPER = 'colorworld_paper_size';
 const STORAGE_THEME = 'colorworld_theme';
 const STORAGE_PRINT_SET = 'colorworld_print_set';
+const STORAGE_PRINT_SET_PERSONALIZATIONS = 'colorworld_print_set_personalizations';
 const STORAGE_LOCALE = 'colorworld_locale';
 
 function getStoredLocale(): Locale {
@@ -288,9 +290,41 @@ export default function App() {
       const raw = localStorage.getItem(STORAGE_PRINT_SET);
       if (raw === null) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 120)
+        .slice(0, 200);
     } catch {
       return [];
+    }
+  });
+
+  const [printSetPersonalizations, setPrintSetPersonalizations] = useState<
+    Record<string, SheetPersonalization>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_PRINT_SET_PERSONALIZATIONS);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      const allowedStyles = new Set(['bubble', 'tracing', 'solid', 'fancy']);
+      const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+      const clean: Record<string, SheetPersonalization> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (!key || key.length > 120 || forbiddenKeys.has(key)) continue;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const entry = value as Record<string, unknown>;
+        const topTitle = typeof entry.topTitle === 'string' ? entry.topTitle.slice(0, 80) : '';
+        const bottomLine = typeof entry.bottomLine === 'string' ? entry.bottomLine.slice(0, 80) : '';
+        const letterStyle =
+          typeof entry.letterStyle === 'string' && allowedStyles.has(entry.letterStyle)
+            ? (entry.letterStyle as SheetPersonalization['letterStyle'])
+            : 'bubble';
+        clean[key] = { topTitle, bottomLine, letterStyle };
+      }
+      return clean;
+    } catch {
+      return {};
     }
   });
 
@@ -432,6 +466,17 @@ export default function App() {
     localStorage.setItem(STORAGE_PRINT_SET, JSON.stringify(printSetIds));
   }, [printSetIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_PRINT_SET_PERSONALIZATIONS,
+        JSON.stringify(printSetPersonalizations)
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [printSetPersonalizations]);
+
   // Persist active locale & normalize bare `/` URL to `/${locale}/` on first load
   useEffect(() => {
     try {
@@ -527,9 +572,59 @@ export default function App() {
   }, [catalog.sheets, printSetIds]);
 
   const togglePrintSet = useCallback((sheet: ColoringSheet) => {
-    setPrintSetIds((prev) =>
-      prev.includes(sheet.id) ? prev.filter((id) => id !== sheet.id) : [...prev, sheet.id]
-    );
+    setPrintSetIds((prev) => {
+      if (prev.includes(sheet.id)) {
+        setPrintSetPersonalizations((prevMap) => {
+          if (!prevMap[sheet.id]) return prevMap;
+          const nextMap = { ...prevMap };
+          delete nextMap[sheet.id];
+          return nextMap;
+        });
+        return prev.filter((id) => id !== sheet.id);
+      }
+      return [...prev, sheet.id];
+    });
+  }, []);
+
+  const savePersonalizedToPrintSet = useCallback(
+    (sheet: ColoringSheet, personalization: SheetPersonalization) => {
+      setPrintSetIds((prev) => (prev.includes(sheet.id) ? prev : [...prev, sheet.id]));
+      setPrintSetPersonalizations((prevMap) => {
+        const hasText =
+          personalization.topTitle.trim().length > 0 ||
+          personalization.bottomLine.trim().length > 0;
+        if (!hasText) {
+          if (!prevMap[sheet.id]) return prevMap;
+          const nextMap = { ...prevMap };
+          delete nextMap[sheet.id];
+          return nextMap;
+        }
+        return {
+          ...prevMap,
+          [sheet.id]: {
+            topTitle: personalization.topTitle,
+            bottomLine: personalization.bottomLine,
+            letterStyle: personalization.letterStyle,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const removeFromPrintSet = useCallback((id: string) => {
+    setPrintSetIds((prev) => prev.filter((item) => item !== id));
+    setPrintSetPersonalizations((prevMap) => {
+      if (!prevMap[id]) return prevMap;
+      const nextMap = { ...prevMap };
+      delete nextMap[id];
+      return nextMap;
+    });
+  }, []);
+
+  const clearPrintSet = useCallback(() => {
+    setPrintSetIds([]);
+    setPrintSetPersonalizations({});
   }, []);
 
   const addPackToPrintSet = useCallback((sheets: ColoringSheet[]) => {
@@ -1798,10 +1893,12 @@ export default function App() {
           paperSize={paperSize}
           inPrintSet={printSetSet.has(activeSheet.id)}
           printSetIds={printSetSet}
+          savedPersonalization={printSetPersonalizations[activeSheet.id]}
           onChangePaperSize={setPaperSize}
           onNavigate={navigate}
           onOpenSheet={openSheetPage}
           onTogglePrintSet={togglePrintSet}
+          onSavePersonalizedToPrintSet={savePersonalizedToPrintSet}
           onColorOnline={openColorOnline}
         />
       )}
@@ -2341,13 +2438,14 @@ export default function App() {
       <PrintSetDrawer
         open={printTrayOpen}
         sheets={printSetSheets}
+        personalizations={printSetPersonalizations}
         locale={locale}
         t={t}
         paperSize={paperSize}
         onChangePaperSize={setPaperSize}
         onClose={() => setPrintTrayOpen(false)}
-        onRemoveSheet={(id) => setPrintSetIds((prev) => prev.filter((item) => item !== id))}
-        onClearAll={() => setPrintSetIds([])}
+        onRemoveSheet={removeFromPrintSet}
+        onClearAll={clearPrintSet}
         onColorOnline={openColorOnline}
       />
 
@@ -2364,11 +2462,12 @@ export default function App() {
         <div className={isStickyToolView ? 'hidden md:flex w-full justify-center' : 'w-full flex justify-center'}>
           <FloatingPrintSetBar
             sheets={printSetSheets}
+            personalizations={printSetPersonalizations}
             locale={locale}
             t={t}
             paperSize={paperSize}
             collapsible={isStickyToolView}
-            onClearAll={() => setPrintSetIds([])}
+            onClearAll={clearPrintSet}
             onOpenDrawer={() => setPrintTrayOpen(true)}
           />
         </div>

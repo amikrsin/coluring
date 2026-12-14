@@ -1,12 +1,24 @@
 /**
- * Realistic HTML5 Canvas 2D Brush Textures & Curated Quick Color Palettes
+ * Realistic & Creative HTML5 Canvas 2D Brush Textures & Curated Quick Color Palettes
  * - Soft Brush: Smooth, crisp digital coloring stroke
  * - Crayon: Grainy wax texture anchored to deterministic paper-tooth coordinates
  * - Marker: Silky uniform stroke meant to composite via 'multiply' at reduced alpha
  * - Pencil: Fine, textured graphite-like stroke for sketching and shading
+ * - Rainbow: Smoothly cycling spectrum ribbon along stroke distance
+ * - Glitter: Vibrant stroke with sparkling multi-tone shimmer & star glints
+ * - Spray: Soft airbrush mist with radial scatter droplets
+ * - Neon: Glowing luminous tube with bright outer aura and crisp white core
  */
 
-export type BrushStyle = 'soft' | 'crayon' | 'marker' | 'pencil';
+export type BrushStyle =
+  | 'soft'
+  | 'crayon'
+  | 'marker'
+  | 'pencil'
+  | 'rainbow'
+  | 'glitter'
+  | 'spray'
+  | 'neon';
 
 export interface BrushSizePreset {
   id: 'S' | 'M' | 'L' | 'XL';
@@ -125,19 +137,149 @@ export const PALETTE_PRESETS: PalettePreset[] = [
   },
 ];
 
+export const STUDIO_COLOR_SWATCHES: PaletteSwatch[] = [
+  { name: 'Ink Black', hex: '#1E293B' },
+  { name: 'Paper White', hex: '#FFFFFF' },
+  { name: 'Cool Gray', hex: '#94A3B8' },
+  { name: 'Tree Bark', hex: '#78350F' },
+  { name: 'Cherry Red', hex: '#E63946' },
+  { name: 'Coral Red', hex: '#FF6B6B' },
+  { name: 'Tangerine', hex: '#F97316' },
+  { name: 'Sunny Gold', hex: '#FFB703' },
+  { name: 'Lemon Yellow', hex: '#FDE047' },
+  { name: 'Lime Green', hex: '#84CC16' },
+  { name: 'Spring Green', hex: '#22C55E' },
+  { name: 'Forest Green', hex: '#15803D' },
+  { name: 'Ocean Teal', hex: '#14B8A6' },
+  { name: 'Sky Blue', hex: '#38BDF8' },
+  { name: 'Royal Blue', hex: '#2563EB' },
+  { name: 'Indigo', hex: '#6366F1' },
+  { name: 'Grape Purple', hex: '#9333EA' },
+  { name: 'Hot Pink', hex: '#EC4899' },
+  { name: 'Blush Pink', hex: '#FDA4AF' },
+  { name: 'Fair Peach', hex: '#FDE2CC' },
+  { name: 'Warm Tan', hex: '#DF9F73' },
+  { name: 'Chestnut', hex: '#8D4F29' },
+];
+
 export interface BrushPoint {
   x: number;
   y: number;
 }
 
+export interface BrushDrawOptions {
+  rainbowHue?: number;
+}
+
+export function advanceRainbowHue(currentHue: number, distance: number): number {
+  return (currentHue + Math.max(0.8, distance * 0.55)) % 360;
+}
+
 /**
  * Deterministic spatial hash in [0, 1) anchored to paper coordinates (ix, iy)
- * so crayon and pencil textures grip realistic paper tooth without shimmering.
+ * so crayon, pencil, glitter, and spray textures feel crisp and organic.
  */
 function paperNoise(ix: number, iy: number, salt = 0): number {
   let n = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(salt, 1442695041);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function drawFourPointSparkle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function stampGlitterDab(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  seedOffset = 0
+): void {
+  const r = Math.max(4, radius);
+  // Soft tinted shimmer base
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+  ctx.fill();
+
+  const ix = Math.round(cx) + seedOffset * 13;
+  const iy = Math.round(cy) + seedOffset * 7;
+  const particleCount = Math.max(7, Math.min(22, Math.round(r * 1.1)));
+
+  for (let i = 0; i < particleCount; i++) {
+    const a = paperNoise(ix + i * 3, iy - i * 5, 101) * Math.PI * 2;
+    const distNorm = Math.sqrt(paperNoise(ix - i * 7, iy + i * 2, 211));
+    const px = cx + Math.cos(a) * r * 1.15 * distNorm;
+    const py = cy + Math.sin(a) * r * 1.15 * distNorm;
+    const tonePick = paperNoise(ix + i * 11, iy + i * 13, 307);
+    const sizePick = paperNoise(ix - i * 5, iy - i * 9, 409);
+
+    if (tonePick > 0.76) {
+      // Pure bright white star sparkle
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#FFFFFF';
+      drawFourPointSparkle(ctx, px, py, Math.max(2, r * 0.28 * (0.6 + sizePick * 0.6)));
+    } else if (tonePick > 0.56) {
+      // Warm gold glint
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1.2, 1.4 + sizePick * 1.8), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Vivid base color glitter fleck
+      ctx.globalAlpha = 0.72 + sizePick * 0.26;
+      ctx.fillStyle = color;
+      const fleck = Math.max(1.5, 1.8 + sizePick * 2.2);
+      ctx.fillRect(px - fleck / 2, py - fleck / 2, fleck, fleck);
+    }
+  }
+}
+
+function stampSprayDab(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  color: string,
+  seedOffset = 0
+): void {
+  const r = Math.max(6, radius);
+  const ix = Math.round(cx) + seedOffset * 19;
+  const iy = Math.round(cy) + seedOffset * 11;
+  const count = Math.max(18, Math.min(68, Math.round(r * 2.6)));
+
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i++) {
+    const angle = paperNoise(ix + i * 5, iy - i * 3, 503) * Math.PI * 2;
+    // Center-weighted mist distribution
+    const u1 = paperNoise(ix - i * 11, iy + i * 7, 607);
+    const u2 = paperNoise(ix + i * 13, iy + i * 17, 709);
+    const radial = ((u1 + u2) * 0.5) * r;
+    const px = cx + Math.cos(angle) * radial;
+    const py = cy + Math.sin(angle) * radial;
+    const dotR = 0.7 + paperNoise(ix + i * 2, iy - i * 9, 811) * 1.4;
+    const edgeFade = 1 - Math.min(1, radial / r) * 0.65;
+    ctx.globalAlpha = (0.18 + u1 * 0.24) * edgeFade;
+    ctx.beginPath();
+    ctx.arc(px, py, dotR, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function stampCrayonDab(
@@ -226,7 +368,8 @@ export function drawTexturedBrushDab(
   pt: BrushPoint,
   color: string,
   size: number,
-  style: BrushStyle
+  style: BrushStyle,
+  options?: BrushDrawOptions
 ): void {
   ctx.save();
   if (style === 'soft') {
@@ -245,6 +388,31 @@ export function drawTexturedBrushDab(
   } else if (style === 'pencil') {
     const pencilRadius = Math.max(1.2, (size * 0.44) / 2);
     stampPencilDab(ctx, pt.x, pt.y, pencilRadius, color);
+  } else if (style === 'rainbow') {
+    const hue = options?.rainbowHue ?? 0;
+    ctx.fillStyle = `hsl(${Math.round(hue) % 360}, 92%, 54%)`;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, Math.max(2, (size * 1.08) / 2), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'glitter') {
+    stampGlitterDab(ctx, pt.x, pt.y, Math.max(5, size * 0.65), color);
+  } else if (style === 'spray') {
+    stampSprayDab(ctx, pt.x, pt.y, Math.max(8, size * 0.95), color);
+  } else if (style === 'neon') {
+    const outerR = Math.max(3, size * 0.48);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = Math.max(10, size * 1.15);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, Math.max(1.5, size * 0.18), 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -258,7 +426,8 @@ export function drawTexturedBrushSegment(
   to: BrushPoint,
   color: string,
   size: number,
-  style: BrushStyle
+  style: BrushStyle,
+  options?: BrushDrawOptions
 ): void {
   ctx.save();
   if (style === 'soft') {
@@ -290,6 +459,82 @@ export function drawTexturedBrushSegment(
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
+
+  if (style === 'rainbow') {
+    const startHue = options?.rainbowHue ?? 0;
+    const width = Math.max(3, size * 1.08);
+    const steps = Math.max(1, Math.ceil(dist / 4));
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    let prevX = from.x;
+    let prevY = from.y;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const nx = from.x + dx * t;
+      const ny = from.y + dy * t;
+      const segHue = (startHue + dist * t * 0.55) % 360;
+      ctx.strokeStyle = `hsl(${Math.round(segHue)}, 92%, 54%)`;
+      ctx.beginPath();
+      ctx.moveTo(prevX, prevY);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      prevX = nx;
+      prevY = ny;
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === 'neon') {
+    const outerWidth = Math.max(4, size * 0.94);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = Math.max(10, size * 1.15);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = outerWidth;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+
+    // Bright luminous white core
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.82;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2, size * 0.34);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (style === 'glitter') {
+    const radius = Math.max(5, size * 0.65);
+    const spacing = Math.max(4, radius * 0.55);
+    const steps = Math.max(1, Math.ceil(dist / spacing));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      stampGlitterDab(ctx, from.x + dx * t, from.y + dy * t, radius, color, i);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === 'spray') {
+    const radius = Math.max(8, size * 0.95);
+    const spacing = Math.max(5, radius * 0.42);
+    const steps = Math.max(1, Math.ceil(dist / spacing));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      stampSprayDab(ctx, from.x + dx * t, from.y + dy * t, radius, color, i);
+    }
+    ctx.restore();
+    return;
+  }
 
   if (style === 'crayon') {
     const radius = Math.max(2.5, (size * 1.05) / 2);

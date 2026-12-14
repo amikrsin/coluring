@@ -27,7 +27,7 @@ export type VectorShapeKind =
   | 'heart'
   | 'lightning';
 
-export type VectorStampKind = 'check' | 'cross' | 'star';
+export type VectorStampKind = 'check' | 'cross' | 'star' | 'heart' | 'smiley' | 'sun';
 
 export type VectorObjectKind = VectorShapeKind | 'text' | 'stamp' | 'group';
 
@@ -1037,6 +1037,65 @@ function drawRawStrokeGeometry(
       ctx.closePath();
       ctx.fill();
       ctx.lineWidth = Math.max(2, minSide * 0.05);
+      ctx.stroke();
+    } else if (obj.stampKind === 'heart') {
+      const hw = w * 0.44;
+      const hh = h * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(0, hh * 0.92);
+      ctx.bezierCurveTo(-hw * 1.15, hh * 0.28, -hw * 1.12, -hh * 0.72, -hw * 0.44, -hh * 0.82);
+      ctx.bezierCurveTo(-hw * 0.08, -hh * 0.88, 0, -hh * 0.48, 0, -hh * 0.34);
+      ctx.bezierCurveTo(0, -hh * 0.48, hw * 0.08, -hh * 0.88, hw * 0.44, -hh * 0.82);
+      ctx.bezierCurveTo(hw * 1.12, -hh * 0.72, hw * 1.15, hh * 0.28, 0, hh * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, minSide * 0.05);
+      ctx.stroke();
+    } else if (obj.stampKind === 'smiley') {
+      const r = minSide * 0.44;
+      ctx.save();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.lineWidth = Math.max(3, minSide * 0.085);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Eyes
+      const eyeR = Math.max(2.2, r * 0.12);
+      ctx.beginPath();
+      ctx.arc(-r * 0.32, -r * 0.16, eyeR, 0, Math.PI * 2);
+      ctx.arc(r * 0.32, -r * 0.16, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Warm smile arc
+      ctx.lineWidth = Math.max(2.8, minSide * 0.075);
+      ctx.beginPath();
+      ctx.arc(0, r * 0.04, r * 0.46, 0.2 * Math.PI, 0.8 * Math.PI);
+      ctx.stroke();
+    } else if (obj.stampKind === 'sun') {
+      const coreR = minSide * 0.24;
+      const rayInner = minSide * 0.31;
+      const rayOuter = minSide * 0.46;
+      const rayCount = 10;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = Math.max(2.5, minSide * 0.06);
+      ctx.stroke();
+
+      ctx.lineWidth = Math.max(3, minSide * 0.075);
+      ctx.beginPath();
+      for (let i = 0; i < rayCount; i++) {
+        const angle = (i * Math.PI * 2) / rayCount;
+        ctx.moveTo(Math.cos(angle) * rayInner, Math.sin(angle) * rayInner);
+        ctx.lineTo(Math.cos(angle) * rayOuter, Math.sin(angle) * rayOuter);
+      }
       ctx.stroke();
     }
   }

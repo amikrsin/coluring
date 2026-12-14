@@ -1,44 +1,32 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   X,
-  PaintBucket,
-  Brush,
-  Eraser,
-  Hand,
   Undo2,
   Redo2,
-  RotateCcw,
   Download,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
   Printer,
   ShieldCheck,
   FileDown,
   Upload,
   ChevronLeft,
   ChevronRight,
-  MousePointer2,
-  Type,
+  ChevronDown,
   Check,
-  Star,
   Trash2,
-  Highlighter,
-  SlidersHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  MoreHorizontal,
-  Scissors,
   Combine,
   Ungroup,
   Copy,
   FilePlus2,
   Lock,
   Unlock,
-  Sparkles,
   Info,
+  FlipHorizontal2,
+  LayoutGrid,
+  Minus,
+  Plus,
+  Wrench,
+  Sparkles,
+  MoreHorizontal,
 } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
@@ -50,10 +38,8 @@ import {
   scanlineFloodFillWithLocks,
 } from '../utils/flood-fill';
 import {
-  BRUSH_SIZE_PRESETS,
   BrushStyle,
-  PALETTE_PRESETS,
-  PalettePresetId,
+  advanceRainbowHue,
   buildInkOverlayCanvas,
   drawTexturedBrushDab,
   drawTexturedBrushSegment,
@@ -107,7 +93,8 @@ import {
 } from '../utils/worksheet-vectors';
 import { AdSlot } from './AdSlot';
 import { StudioPagesPanel } from './StudioPagesPanel';
-import { ShapeIcon } from './ShapeIcons';
+import { StudioToolDock } from './StudioToolDock';
+import { StudioColorDock } from './StudioColorDock';
 import { ADSENSE_CLIENT_ID, resolveAdUnitSlotId } from '../config/adsense';
 
 type ToolMode =
@@ -115,25 +102,32 @@ type ToolMode =
   | 'brush'
   | 'highlighter'
   | 'eraser'
+  | 'picker'
   | 'select'
   | 'trim'
   | VectorShapeKind
   | 'text'
+  | 'stamp-heart'
+  | 'stamp-star'
+  | 'stamp-smiley'
+  | 'stamp-sun'
   | 'stamp-check'
   | 'stamp-cross'
-  | 'stamp-star'
   | 'pan';
 
-type ColoringTool = 'bucket' | 'brush' | 'highlighter' | 'eraser';
 type WorksheetTool =
   | 'trim'
   | VectorShapeKind
   | 'text'
+  | 'stamp-heart'
+  | 'stamp-star'
+  | 'stamp-smiley'
+  | 'stamp-sun'
   | 'stamp-check'
-  | 'stamp-cross'
-  | 'stamp-star';
+  | 'stamp-cross';
 type LineStyle = VectorLineStyle;
-type FlyoutPanel = 'coloring' | 'lines' | 'color' | 'settings' | 'view' | 'file' | null;
+type FlyoutPanel = 'shapes' | 'stamps' | 'save' | 'more' | null;
+type MobileDrawerTab = 'tools' | 'colors' | null;
 
 interface HistoryEntry {
   imageData: ImageData;
@@ -168,17 +162,6 @@ type ActiveTransformState =
       orig: WorksheetVectorObject;
       moved: boolean;
     };
-
-const BRUSH_STYLE_OPTIONS: {
-  id: BrushStyle;
-  label: string;
-  desc: string;
-}[] = [
-  { id: 'soft', label: 'Soft Brush', desc: 'Smooth stroke' },
-  { id: 'crayon', label: 'Crayon', desc: 'Wax grain' },
-  { id: 'marker', label: 'Marker', desc: 'Blend ink' },
-  { id: 'pencil', label: 'Pencil', desc: 'Fine sketch' },
-];
 
 const MAX_HISTORY = 30;
 const DEFAULT_CANVAS_W = 800;
@@ -346,9 +329,12 @@ function isVectorShapeTool(mode: ToolMode): mode is VectorShapeKind {
 }
 
 function getStampKindFromTool(mode: ToolMode): VectorStampKind | null {
+  if (mode === 'stamp-heart') return 'heart';
+  if (mode === 'stamp-star') return 'star';
+  if (mode === 'stamp-smiley') return 'smiley';
+  if (mode === 'stamp-sun') return 'sun';
   if (mode === 'stamp-check') return 'check';
   if (mode === 'stamp-cross') return 'cross';
-  if (mode === 'stamp-star') return 'star';
   return null;
 }
 
@@ -390,17 +376,13 @@ function updateVectorStyleDeep(
   return next;
 }
 
-const CornerFlyoutMark: React.FC<{ active?: boolean }> = ({ active }) => (
-  <svg
-    viewBox="0 0 6 6"
-    aria-hidden="true"
-    className={`w-1.5 h-1.5 absolute bottom-1 right-1 pointer-events-none ${
-      active ? 'text-white/90' : 'text-slate-400'
-    }`}
-  >
-    <polygon points="6,0 6,6 0,6" fill="currentColor" />
-  </svg>
-);
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
 
 export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   sheet,
@@ -422,15 +404,15 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const historyRef = useRef<HistoryEntry[]>([]);
   const historyIndexRef = useRef<number>(-1);
 
-  // Blank white drawing canvas state, right-side Coloring Pages panel & unsaved switch confirmation
+  // Blank white drawing canvas state, Coloring Pages modal (collapsed by default) & unsaved switch confirmation
   const [localBlankMode, setLocalBlankMode] = useState<boolean>(Boolean(sheet.isBlankCanvas));
   const [blankNonce, setBlankNonce] = useState<number>(0);
   const [pendingSwitch, setPendingSwitch] = useState<
     { kind: 'blank' } | { kind: 'sheet'; sheet: ColoringSheet } | null
   >(null);
-  const [pagesPanelOpen, setPagesPanelOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [pagesPanelOpen, setPagesPanelOpen] = useState<boolean>(false);
+  const [mobileDrawer, setMobileDrawer] = useState<MobileDrawerTab>('tools');
+  const [hasCanvasActivity, setHasCanvasActivity] = useState<boolean>(false);
 
   // Snapshot captured at pointerdown for textured/clipped brush, highlighter & pinch-cancel
   const strokeBaseRef = useRef<ImageData | null>(null);
@@ -483,33 +465,19 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     'default' | 'move' | 'nwse-resize' | 'nesw-resize' | 'grab' | 'grabbing'
   >('default');
 
-  // Active tool & Photoshop-style left rail toggle boxes
+  // Active tool & studio controls
   const [tool, setTool] = useState<ToolMode>(sheet.isBlankCanvas ? 'brush' : 'bucket');
-  const [lastColoringTool, setLastColoringTool] = useState<ColoringTool>(
-    sheet.isBlankCanvas ? 'brush' : 'bucket'
-  );
-  const [lastLineTool, setLastLineTool] = useState<WorksheetTool>('line');
-  const [railExpanded, setRailExpanded] = useState<boolean>(true);
   const [openFlyout, setOpenFlyout] = useState<FlyoutPanel>(null);
 
   const [brushStyle, setBrushStyle] = useState<BrushStyle>('soft');
-  const [stayInsideLines, setStayInsideLines] = useState<boolean>(false);
-  const [activePalette, setActivePalette] = useState<PalettePresetId>('brights');
+  const [mirrorMode, setMirrorMode] = useState<boolean>(false);
+  const [stayInsideLines, setStayInsideLines] = useState<boolean>(!Boolean(sheet.isBlankCanvas));
   const [lineStyle, setLineStyle] = useState<LineStyle>('solid');
   const [color, setColor] = useState<string>('#E63946');
-  const [recentColors, setRecentColors] = useState<string[]>([
-    '#E63946',
-    '#FFB703',
-    '#2A9D8F',
-    '#2563EB',
-    '#7C3AED',
-    '#F472B6',
-  ]);
   const [brushSize, setBrushSize] = useState<number>(12);
-  const [tolerance, setTolerance] = useState<number>(48);
-  const [protectLines, setProtectLines] = useState<boolean>(true);
-  // Background Lock (ON by default so accidental clicks on outside white space don't flood the page),
-  // Colour Locking (protect already-colored regions), and Shape Fill Locking (protect drawn shapes).
+  const tolerance = 48;
+  const protectLines = true;
+  // Background Lock (ON by default so accidental clicks on outside white space don't flood the page)
   const [lockBackground, setLockBackground] = useState<boolean>(true);
   const [lockColoredAreas, setLockColoredAreas] = useState<boolean>(false);
   const [lockShapeFills, setLockShapeFills] = useState<boolean>(false);
@@ -527,8 +495,12 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const [canRedo, setCanRedo] = useState<boolean>(false);
   const [pdfPage, setPdfPage] = useState<number>(1);
   const [pdfTotalPages, setPdfTotalPages] = useState<number>(1);
-  const [detectedInkPct, setDetectedInkPct] = useState<number | null>(null);
 
+  const rainbowHueRef = useRef<number>(0);
+  const previousDrawToolRef = useRef<{ tool: ToolMode; brushStyle: BrushStyle }>({
+    tool: sheet.isBlankCanvas ? 'brush' : 'bucket',
+    brushStyle: 'soft',
+  });
   const isDrawingRef = useRef<boolean>(false);
   const isPanningRef = useRef<boolean>(false);
   const startPtRef = useRef<{ x: number; y: number } | null>(null);
@@ -728,7 +700,20 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     if (tool === 'trim' && trimCursorRef.current) {
       drawTrimCursor(ctx, trimCursorRef.current, Math.max(5, brushSize * 0.85));
     }
-  }, [tool, brushSize, color, lineStyle]);
+
+    // Subtle vertical symmetry guide when Mirror mode is ON (never baked into exports)
+    if (mirrorMode) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(overlay.width / 2, 0);
+      ctx.lineTo(overlay.width / 2, overlay.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [tool, brushSize, color, lineStyle, mirrorMode]);
 
   useEffect(() => {
     vectorObjectsRef.current = vectorObjects;
@@ -854,19 +839,28 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const selectTool = useCallback(
     (next: ToolMode) => {
       clearInteractiveDrafts();
+      if (next === 'picker' && tool !== 'picker') {
+        previousDrawToolRef.current = { tool, brushStyle };
+      } else if (next !== 'picker' && next !== 'pan') {
+        previousDrawToolRef.current = { tool: next, brushStyle };
+      }
       setTool(next);
       trimCursorRef.current = null;
       snapGuidesRef.current = null;
       marqueeRef.current = null;
-      if (next === 'bucket' || next === 'brush' || next === 'highlighter' || next === 'eraser') {
-        setLastColoringTool(next);
+      if (
+        next === 'bucket' ||
+        next === 'brush' ||
+        next === 'highlighter' ||
+        next === 'eraser' ||
+        next === 'picker'
+      ) {
         selectedIdsRef.current = [];
         setSelectedIds([]);
         setTextDraft(null);
       } else if (next === 'select') {
         setTextDraft(null);
       } else if (isWorksheetTool(next)) {
-        setLastLineTool(next);
         selectedIdsRef.current = [];
         setSelectedIds([]);
         if (next !== 'text') {
@@ -878,7 +872,17 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         setTextDraft(null);
       }
     },
-    [clearInteractiveDrafts]
+    [clearInteractiveDrafts, tool, brushStyle]
+  );
+
+  const selectBrushStyleTool = useCallback(
+    (style: BrushStyle) => {
+      setBrushStyle(style);
+      setOpenFlyout(null);
+      previousDrawToolRef.current = { tool: 'brush', brushStyle: style };
+      selectTool('brush');
+    },
+    [selectTool]
   );
 
   const selectColor = useCallback(
@@ -899,10 +903,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       const normalized = hex.toUpperCase();
       setColor(normalized);
       lastSolidColorRef.current = normalized;
-      setRecentColors((prev) => {
-        const filtered = prev.filter((c) => c.toUpperCase() !== normalized);
-        return [normalized, ...filtered].slice(0, 8);
-      });
       if (selectedIdsRef.current.length > 0) {
         const selSet = new Set(selectedIdsRef.current);
         const updated = vectorObjectsRef.current.map((obj) =>
@@ -940,7 +940,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
   const handleLineWidthChange = useCallback(
     (nextWidth: number, commitHistory = false) => {
-      const clamped = Math.max(1, Math.min(48, Math.round(nextWidth)));
+      const clamped = Math.max(4, Math.min(60, Math.round(nextWidth)));
       setBrushSize(clamped);
       if (selectedIdsRef.current.length > 0) {
         const selSet = new Set(selectedIdsRef.current);
@@ -1078,35 +1078,35 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     commitVectors(result.nextObjects, result.duplicatedIds);
   }, [commitVectors, canvasDims.w, canvasDims.h]);
 
-  const closeMobilePagesDrawer = useCallback(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setPagesPanelOpen(false);
-    }
+  const closePagesModal = useCallback(() => {
+    setPagesPanelOpen(false);
   }, []);
 
   const startNewBlankPage = useCallback(() => {
     setPendingSwitch(null);
     setOpenFlyout(null);
-    closeMobilePagesDrawer();
+    setMobileDrawer(null);
+    closePagesModal();
     if (onNewBlankPage && !sheet.isBlankCanvas) {
       onNewBlankPage();
     } else {
       setLocalBlankMode(true);
       setBlankNonce((n) => n + 1);
     }
-  }, [onNewBlankPage, sheet.isBlankCanvas, closeMobilePagesDrawer]);
+  }, [onNewBlankPage, sheet.isBlankCanvas, closePagesModal]);
 
   const applySheetSelection = useCallback(
     (nextSheet: ColoringSheet) => {
       setPendingSwitch(null);
       setOpenFlyout(null);
-      closeMobilePagesDrawer();
+      setMobileDrawer(null);
+      closePagesModal();
       setLocalBlankMode(false);
       if (onSelectSheet) {
         onSelectSheet(nextSheet);
       }
     },
-    [onSelectSheet, closeMobilePagesDrawer]
+    [onSelectSheet, closePagesModal]
   );
 
   const handleRequestNewBlankPage = useCallback(() => {
@@ -1122,7 +1122,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const handleRequestSelectSheet = useCallback(
     (nextSheet: ColoringSheet) => {
       if (!isBlankCanvas && nextSheet.id === sheet.id) {
-        closeMobilePagesDrawer();
+        closePagesModal();
         return;
       }
       const hasUnsaved = historyIndexRef.current > 0 || vectorObjectsRef.current.length > 0;
@@ -1133,7 +1133,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         applySheetSelection(nextSheet);
       }
     },
-    [isBlankCanvas, sheet.id, closeMobilePagesDrawer, applySheetSelection]
+    [isBlankCanvas, sheet.id, closePagesModal, applySheetSelection]
   );
 
   const confirmPendingSwitch = useCallback(() => {
@@ -1178,15 +1178,12 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           effectiveStrokeColor,
           textSize
         );
-        commitVectors([...vectorObjectsRef.current, created], []);
+        commitVectors([...vectorObjectsRef.current, created], [created.id]);
+        setTool('select');
       }
     },
     [effectiveStrokeColor, textSize, commitVectors]
   );
-
-  const toggleFlyout = useCallback((panel: FlyoutPanel) => {
-    setOpenFlyout((prev) => (prev === panel ? null : panel));
-  }, []);
 
   // Reset page number & blank mode when switching to a different sheet
   useEffect(() => {
@@ -1237,11 +1234,16 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       inkOverlayCanvasRef.current = buildInkOverlayCanvas(mask, w, h);
       brushClipMaskCanvasRef.current = null;
 
-      let inkPixels = 0;
-      for (let i = 0; i < mask.length; i++) {
-        if (mask[i] > 72) inkPixels++;
+      // Default "Stay Inside Lines" ON and Fill (Paint Bucket) active for coloring pages;
+      // Default Brush active and Stay Inside Lines OFF for blank drawing canvases
+      setStayInsideLines(!isBlankCanvas);
+      if (isBlankCanvas) {
+        setBrushStyle('soft');
+        setTool('brush');
+      } else {
+        setTool('bucket');
       }
-      setDetectedInkPct(Math.round((inkPixels / mask.length) * 1000) / 10);
+      setHasCanvasActivity(false);
 
       historyRef.current = [
         {
@@ -1297,7 +1299,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         }
         finalizeCanvasImage(targetW, targetH);
         setTool('bucket');
-        setLastColoringTool('bucket');
       };
       img.onerror = () => {
         if (cancelled) return;
@@ -1321,7 +1322,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       setPdfTotalPages(1);
       finalizeCanvasImage(targetW, targetH);
       setTool('brush');
-      setLastColoringTool('brush');
       return () => {
         cancelled = true;
       };
@@ -1334,7 +1334,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           setPdfTotalPages(numPages);
           finalizeCanvasImage(width, height);
           setTool('bucket');
-          setLastColoringTool('bucket');
         })
         .catch(() => {
           if (!cancelled) {
@@ -1362,7 +1361,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           setPdfTotalPages(numPages);
           finalizeCanvasImage(width, height);
           setTool('bucket');
-          setLastColoringTool('bucket');
         })
         .catch(() => {
           if (!cancelled) {
@@ -1450,6 +1448,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     marqueeRef.current = null;
     snapGuidesRef.current = null;
     setTextDraft(null);
+    setHasCanvasActivity(false);
     pushSnapshot(fresh, []);
     setOpenFlyout(null);
   }, [pushSnapshot]);
@@ -1578,7 +1577,10 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       return;
     }
 
-    if (openFlyout !== null) {
+    if (
+      openFlyout !== null &&
+      (openFlyout === 'save' || openFlyout === 'more' || window.innerWidth >= 768)
+    ) {
       setOpenFlyout(null);
     }
 
@@ -1713,8 +1715,14 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // Auto-close any open Photoshop flyout box immediately on canvas touch
-    if (openFlyout !== null) {
+    // Auto-close floating top menus / desktop popovers immediately on canvas touch
+    if (openFlyout === 'save' || openFlyout === 'more') {
+      setOpenFlyout(null);
+    } else if (
+      openFlyout !== null &&
+      typeof window !== 'undefined' &&
+      window.innerWidth >= 768
+    ) {
       setOpenFlyout(null);
     }
 
@@ -1731,7 +1739,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     // Commit any active inline text draft if user taps on the canvas
     if (textDraft) {
       commitTextDraft(textDraft);
-      if (tool !== 'text') return;
+      return;
     }
 
     if (tool === 'pan' || e.button === 1) {
@@ -1744,6 +1752,47 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         panY: pan.y,
       };
       return;
+    }
+
+    // Eyedropper / Color Picker: sample composited pixel color & return to previous tool
+    if (tool === 'picker') {
+      const sx = Math.max(0, Math.min(canvas.width - 1, Math.round(pt.x)));
+      const sy = Math.max(0, Math.min(canvas.height - 1, Math.round(pt.y)));
+      const basePx = ctx.getImageData(sx, sy, 1, 1).data;
+      let r = basePx[0];
+      let g = basePx[1];
+      let b = basePx[2];
+
+      const overlay = overlayCanvasRef.current;
+      if (overlay) {
+        const oCtx = overlay.getContext('2d', { willReadFrequently: true });
+        if (oCtx) {
+          const ovPx = oCtx.getImageData(sx, sy, 1, 1).data;
+          if (ovPx[3] > 20) {
+            const a = ovPx[3] / 255;
+            r = ovPx[0] * a + r * (1 - a);
+            g = ovPx[1] * a + g * (1 - a);
+            b = ovPx[2] * a + b * (1 - a);
+          }
+        }
+      }
+
+      const sampledHex = rgbToHex(r, g, b);
+      selectColor(sampledHex);
+      showLockNotice('info', `Picked color ${sampledHex}`);
+      const prev = previousDrawToolRef.current;
+      if (prev.tool === 'brush') {
+        setBrushStyle(prev.brushStyle);
+        setTool('brush');
+      } else {
+        setTool(prev.tool === 'picker' ? 'brush' : prev.tool);
+      }
+      return;
+    }
+
+    // Dismiss untouched blank canvas hint on the very first stroke/action
+    if (!hasCanvasActivity) {
+      setHasCanvasActivity(true);
     }
 
     // Text Label Tool: open floating inline input right at clicked position
@@ -1938,6 +1987,59 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
     // Editable Vector Shapes & Quick Stamps (live overlay preview, non-destructive vector layer)
     if (isVectorShapeTool(tool) || getStampKindFromTool(tool) !== null) {
+      // Smart Quick Manipulation: if a just-placed Stamp or Shape is currently selected,
+      // grabbing its handles or body immediately moves/resizes/rotates it without switching tools!
+      if (selectedIdsRef.current.length === 1) {
+        const activeSelected = vectorObjectsRef.current.find(
+          (o) => o.id === selectedIdsRef.current[0]
+        );
+        if (activeSelected) {
+          const handle = hitTestSelectionHandle(pt, activeSelected, 20);
+          if (handle === 'rotate') {
+            activeTransformRef.current = {
+              mode: 'rotate',
+              id: activeSelected.id,
+              orig: cloneVectorObject(activeSelected),
+              moved: false,
+            };
+            setIsTransforming(true);
+            setSelectCursor('grabbing');
+            return;
+          }
+          if (handle) {
+            activeTransformRef.current = {
+              mode: 'resize',
+              id: activeSelected.id,
+              handle,
+              orig: cloneVectorObject(activeSelected),
+              moved: false,
+            };
+            setIsTransforming(true);
+            setSelectCursor(
+              handle === 'nw' || handle === 'se' ? 'nwse-resize' : 'nesw-resize'
+            );
+            return;
+          }
+          const hit = findTopmostVectorAt(pt, [activeSelected]);
+          if (hit) {
+            const origBounds = getCombinedWorldBounds([activeSelected]);
+            if (origBounds) {
+              activeTransformRef.current = {
+                mode: 'move',
+                startPt: pt,
+                items: [{ id: activeSelected.id, orig: cloneVectorObject(activeSelected) }],
+                origBounds,
+                moved: false,
+              };
+              setIsTransforming(true);
+              setSelectCursor('move');
+              redrawOverlay();
+              return;
+            }
+          }
+        }
+      }
+
       if (selectedIdsRef.current.length > 0) {
         selectedIdsRef.current = [];
         setSelectedIds([]);
@@ -2052,7 +2154,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       return;
     }
 
-    // Textured Brush (Soft / Crayon / Marker / Pencil) + Optional "Stay Inside Lines" Clipping
+    // Textured Brush (Pencil / Crayon / Marker / Brush / Rainbow / Glitter / Spray / Neon) + Optional Mirror & Stay Inside Lines
     if (tool === 'brush') {
       isDrawingRef.current = true;
       lastPtRef.current = pt;
@@ -2072,28 +2174,46 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         strokeCtx.clearRect(0, 0, canvas.width, canvas.height);
       }
 
-      // Compute region clip mask when "Stay Inside Lines" (Magic Brush) is enabled
+      const mirrorPt = { x: canvas.width - pt.x, y: pt.y };
+
+      // Compute region clip mask when "Stay Inside Lines" is enabled (unions mirrored region too)
       if (stayInsideLines) {
-        let clipMask = buildVectorRegionMaskCanvas(
-          vectorObjectsRef.current,
-          pt,
-          canvas.width,
-          canvas.height
-        );
-        if (!clipMask) {
-          const vectorMask = buildVectorBarrierMask(
+        const buildMaskForPt = (targetPt: Point2D): HTMLCanvasElement | null => {
+          let mask = buildVectorRegionMaskCanvas(
             vectorObjectsRef.current,
+            targetPt,
             canvas.width,
             canvas.height
           );
-          clipMask = buildEnclosedRegionMaskCanvas(
-            baseData,
-            pt.x,
-            pt.y,
-            tolerance,
-            inkMaskRef.current,
-            vectorMask
-          );
+          if (!mask) {
+            const vectorMask = buildVectorBarrierMask(
+              vectorObjectsRef.current,
+              canvas.width,
+              canvas.height
+            );
+            mask = buildEnclosedRegionMaskCanvas(
+              baseData,
+              targetPt.x,
+              targetPt.y,
+              tolerance,
+              inkMaskRef.current,
+              vectorMask
+            );
+          }
+          return mask;
+        };
+
+        let clipMask = buildMaskForPt(pt);
+        if (mirrorMode) {
+          const mirrorMask = buildMaskForPt(mirrorPt);
+          if (clipMask && mirrorMask) {
+            const mCtx = clipMask.getContext('2d');
+            if (mCtx) {
+              mCtx.drawImage(mirrorMask, 0, 0);
+            }
+          } else if (!clipMask && mirrorMask) {
+            clipMask = mirrorMask;
+          }
         }
         brushClipMaskCanvasRef.current = clipMask;
       } else {
@@ -2101,23 +2221,39 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       }
 
       if (strokeCtx) {
-        drawTexturedBrushDab(strokeCtx, pt, effectiveStrokeColor, brushSize, brushStyle);
+        const drawOpts = { rainbowHue: rainbowHueRef.current };
+        drawTexturedBrushDab(strokeCtx, pt, effectiveStrokeColor, brushSize, brushStyle, drawOpts);
+        if (mirrorMode) {
+          drawTexturedBrushDab(
+            strokeCtx,
+            mirrorPt,
+            effectiveStrokeColor,
+            brushSize,
+            brushStyle,
+            drawOpts
+          );
+        }
         compositeActiveBrushStroke(ctx);
       }
       return;
     }
 
-    // Eraser (capture strokeBaseRef so accidental 2-finger pinch cancels cleanly)
+    // Eraser (supports Mirror mode and captures strokeBaseRef for pinch-cancel)
     if (tool === 'eraser') {
       isDrawingRef.current = true;
       lastPtRef.current = pt;
       strokeBaseRef.current = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
       ctx.save();
+      ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, brushSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFFFFF';
       ctx.fill();
+      if (mirrorMode) {
+        ctx.beginPath();
+        ctx.arc(canvas.width - pt.x, pt.y, brushSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       if (protectLines && inkOverlayCanvasRef.current) {
@@ -2177,8 +2313,8 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       return;
     }
 
-    // Active Select/Move/Resize/Rotate drag
-    if (tool === 'select' && activeTransformRef.current) {
+    // Active Select/Move/Resize/Rotate drag (works in Select mode and on immediate Stamp/Shape manipulation)
+    if (activeTransformRef.current) {
       const tr = activeTransformRef.current;
 
       if (tr.mode === 'move') {
@@ -2360,25 +2496,47 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       return;
     }
 
-    // Textured Brush (Soft / Crayon / Marker / Pencil) + Real-time Region Clipping
+    // Textured Brush + Mirror Symmetry + Real-time Region Clipping
     if (tool === 'brush' && lastPtRef.current && brushStrokeCanvasRef.current) {
       const strokeCtx = brushStrokeCanvasRef.current.getContext('2d');
       if (strokeCtx) {
+        const dist = Math.hypot(
+          rawPt.x - lastPtRef.current.x,
+          rawPt.y - lastPtRef.current.y
+        );
+        const currentHue = rainbowHueRef.current;
+        const drawOpts = { rainbowHue: currentHue };
+
         drawTexturedBrushSegment(
           strokeCtx,
           lastPtRef.current,
           rawPt,
           effectiveStrokeColor,
           brushSize,
-          brushStyle
+          brushStyle,
+          drawOpts
         );
+        if (mirrorMode) {
+          drawTexturedBrushSegment(
+            strokeCtx,
+            { x: canvas.width - lastPtRef.current.x, y: lastPtRef.current.y },
+            { x: canvas.width - rawPt.x, y: rawPt.y },
+            effectiveStrokeColor,
+            brushSize,
+            brushStyle,
+            drawOpts
+          );
+        }
+        if (brushStyle === 'rainbow') {
+          rainbowHueRef.current = advanceRainbowHue(currentHue, dist);
+        }
         compositeActiveBrushStroke(ctx);
       }
       lastPtRef.current = rawPt;
       return;
     }
 
-    // Smooth Eraser
+    // Smooth Eraser (with optional Mirror symmetry)
     if (tool === 'eraser' && lastPtRef.current) {
       ctx.save();
       ctx.strokeStyle = '#FFFFFF';
@@ -2389,6 +2547,12 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       ctx.moveTo(lastPtRef.current.x, lastPtRef.current.y);
       ctx.lineTo(rawPt.x, rawPt.y);
       ctx.stroke();
+      if (mirrorMode) {
+        ctx.beginPath();
+        ctx.moveTo(canvas.width - lastPtRef.current.x, lastPtRef.current.y);
+        ctx.lineTo(canvas.width - rawPt.x, rawPt.y);
+        ctx.stroke();
+      }
       ctx.restore();
       if (protectLines && inkOverlayCanvasRef.current) {
         ctx.drawImage(inkOverlayCanvasRef.current, 0, 0);
@@ -2478,10 +2642,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         }
         draftVectorRef.current = null;
         if (finalObj) {
-          commitVectors(
-            [...vectorObjectsRef.current, finalObj],
-            isVectorShapeTool(tool) ? [finalObj.id] : undefined
-          );
+          commitVectors([...vectorObjectsRef.current, finalObj], [finalObj.id]);
         } else {
           redrawOverlay();
         }
@@ -2616,17 +2777,23 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     e.target.value = '';
   };
 
-  const isColoringGroupActive =
-    tool === 'bucket' || tool === 'brush' || tool === 'highlighter' || tool === 'eraser';
+  const shapeLabels = useMemo(() => {
+    const labels = {} as Record<VectorShapeKind, string>;
+    (Object.keys(SHAPE_META) as VectorShapeKind[]).forEach((k) => {
+      labels[k] = SHAPE_META[k].label;
+    });
+    return labels;
+  }, []);
+
   const isLineGroupActive = isWorksheetTool(tool);
+  const isShapeActive = isVectorShapeTool(tool) || tool === 'trim';
+  const isStampActive = getStampKindFromTool(tool) !== null;
+  const showNoFillOption = tool === 'bucket' || isShapeActive || selectedIds.length > 0;
 
   const selectedObjects =
     selectedIds.length > 0
       ? vectorObjects.filter((obj) => selectedIds.includes(obj.id))
       : [];
-  const selectedObject = selectedObjects.length === 1 ? selectedObjects[0] : null;
-  const firstStrokeSelected =
-    selectedObjects.find((obj) => obj.kind !== 'text' && obj.kind !== 'stamp') || null;
   const selectedFillableObjects = selectedObjects.filter((obj) => isClosedFillableObject(obj));
   const selectedFillLocked =
     selectedFillableObjects.length > 0 &&
@@ -2634,90 +2801,33 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const hasSelectedMergedGroup = selectedObjects.some(
     (obj) => obj.kind === 'group' && Boolean(obj.children && obj.children.length > 0)
   );
-  const activeLineWidth = firstStrokeSelected ? firstStrokeSelected.strokeWidth : brushSize;
-  const activeLineStyle: LineStyle = firstStrokeSelected ? firstStrokeSelected.lineStyle : lineStyle;
   const actionsAnchor =
     selectedObjects.length > 0 && !isTransforming && !textDraft
       ? getFloatingActionsAnchor(selectedObjects, canvasDims.w, canvasDims.h)
       : null;
 
-  const ActiveColoringIcon =
-    lastColoringTool === 'bucket'
-      ? PaintBucket
-      : lastColoringTool === 'brush'
-      ? Brush
-      : lastColoringTool === 'highlighter'
-      ? Highlighter
-      : Eraser;
-
-  const renderActiveLineIcon = (className: string) => {
-    if (isVectorShapeTool(lastLineTool)) {
-      return <ShapeIcon kind={lastLineTool} className={className} />;
-    }
-    if (lastLineTool === 'trim') return <Scissors className={className} />;
-    if (lastLineTool === 'text') return <Type className={className} />;
-    if (lastLineTool === 'stamp-check') return <Check className={className} />;
-    if (lastLineTool === 'stamp-cross') return <X className={className} />;
-    return <Star className={className} />;
-  };
-
   const activeToolLabel =
     tool === 'bucket'
-      ? t.canvas.bucket
+      ? 'Fill'
       : tool === 'brush'
-      ? t.canvas.brush
-      : tool === 'highlighter'
-      ? 'Track'
+      ? brushStyle === 'soft'
+        ? 'Brush'
+        : brushStyle.charAt(0).toUpperCase() + brushStyle.slice(1)
       : tool === 'eraser'
-      ? t.canvas.eraser
+      ? 'Eraser'
+      : tool === 'picker'
+      ? 'Picker'
       : tool === 'select'
-      ? 'Select (V)'
+      ? 'Move'
       : tool === 'trim'
       ? 'Trim'
       : isVectorShapeTool(tool)
       ? SHAPE_META[tool].label
       : tool === 'text'
       ? 'Text'
-      : tool === 'stamp-check'
-      ? 'Check ✓'
-      : tool === 'stamp-cross'
-      ? 'Cross ✗'
-      : tool === 'stamp-star'
-      ? 'Star ★'
-      : t.canvas.pan;
-
-  const toolHint =
-    tool === 'bucket'
-      ? isBlankCanvas
-        ? 'Tap inside any drawn shape or the background to fill with color.'
-        : detectedInkPct !== null && !loading
-        ? `Outlines detected (${detectedInkPct}% ink) — tap inside any shape to fill.`
-        : 'Tap inside any enclosed shape to fill.'
-      : tool === 'select'
-      ? selectedObjects.length >= 2
-        ? `${selectedObjects.length} shapes selected — drag together, Duplicate (Ctrl+D), or Merge into one shape.`
-        : 'Click to select, drag to move (snaps to edges), Ctrl+D to duplicate, or Shift+Click / drag a box to multi-select.'
-      : tool === 'trim'
-      ? 'Drag over any shape or merged artwork line to erase overlapping parts without touching the background.'
-      : isVectorShapeTool(tool)
-      ? SHAPE_META[tool].hint
-      : tool === 'text'
-      ? 'Click anywhere on the canvas to type a short label (name, date, or answer).'
-      : tool === 'stamp-check'
-      ? 'Tap anywhere to stamp a Checkmark (✓), or drag to size it.'
-      : tool === 'stamp-cross'
-      ? 'Tap anywhere to stamp a Cross (✗), or drag to size it.'
-      : tool === 'stamp-star'
-      ? 'Tap anywhere to stamp a Star (★), or drag to size it.'
-      : tool === 'highlighter'
-      ? 'Translucent word-tracking marker that keeps printed letters readable.'
-      : tool === 'brush'
-      ? stayInsideLines
-        ? 'Magic Brush ON — strokes stay cleanly inside the shape or outline where you start.'
-        : 'Choose Soft Brush, Crayon, Marker, or Pencil textures for realistic coloring.'
-      : tool === 'eraser'
-      ? 'Erases color back to paper white while keeping black outlines sharp.'
-      : 'Drag to move the page, or pinch with two fingers on mobile.';
+      : isStampActive
+      ? 'Stamps'
+      : 'Draw';
 
   const cursorClass =
     tool === 'pan'
@@ -2738,32 +2848,33 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         : 'cursor-default'
       : tool === 'text'
       ? 'cursor-text'
-      : tool === 'bucket' || isLineGroupActive
+      : tool === 'bucket' || tool === 'picker' || isLineGroupActive
       ? 'cursor-crosshair'
       : 'cursor-cell';
 
-  const showSelectContextBar =
+  const showBlankCanvasHint =
     !loading &&
-    !activeDraftBanner &&
-    tool !== 'brush' &&
-    tool !== 'bucket' &&
-    ((tool === 'select' && vectorObjects.length > 0) || selectedObjects.length > 0);
+    !loadError &&
+    isBlankCanvas &&
+    !hasCanvasActivity &&
+    !canUndo &&
+    vectorObjects.length === 0;
 
-  const hasContextSubBar =
-    !loading &&
-    (activeDraftBanner === 'curve-bend' ||
-      activeDraftBanner === 'polygon' ||
-      (!activeDraftBanner && (tool === 'brush' || tool === 'bucket')) ||
-      showSelectContextBar);
+  const handleStudioSizeChange = (nextSize: number) => {
+    if (tool === 'text') {
+      handleTextSizeChange(Math.max(16, Math.min(64, nextSize + 12)));
+    }
+    handleLineWidthChange(nextSize, false);
+  };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`${t.canvas.title}: ${title}`}
-      className="fixed inset-0 z-50 bg-[#0F1E36]/90 backdrop-blur-sm flex flex-col"
+      className="fixed inset-0 z-50 bg-[#EAF0EE] dark:bg-[#0B1320] flex flex-col overflow-hidden"
     >
-      {/* Hidden file picker shared between desktop header & mobile rail file menu */}
+      {/* Hidden file picker for Upload PDF/Image */}
       {onUploadFile && (
         <input
           ref={fileInputRef}
@@ -2774,92 +2885,36 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         />
       )}
 
-      {/* Compact Top Studio Header Bar (Mobile & Tablet overflow-safe single-row) */}
-      <div className="h-12 sm:h-14 px-2 sm:px-3.5 bg-[#0F1E36] text-white border-b border-white/10 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          <span className="text-xs sm:text-sm lg:text-base font-extrabold truncate">{title}</span>
-          {pdfTotalPages > 1 && (
-            <div className="flex items-center gap-0.5 bg-white/10 rounded-lg px-1 py-0.5 text-xs font-bold shrink-0">
-              <button
-                type="button"
-                disabled={pdfPage <= 1}
-                onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous PDF page"
-                className="p-0.5 disabled:opacity-35 hover:text-[#FFB703] cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="tabular-nums px-1">
-                {pdfPage}/{pdfTotalPages}
-              </span>
-              <button
-                type="button"
-                disabled={pdfPage >= pdfTotalPages}
-                onClick={() => setPdfPage((p) => Math.min(pdfTotalPages, p + 1))}
-                aria-label="Next PDF page"
-                className="p-0.5 disabled:opacity-35 hover:text-[#FFB703] cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
-          {availableSheets.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setPagesPanelOpen((open) => !open)}
-              aria-expanded={pagesPanelOpen}
-              title={pagesPanelOpen ? 'Hide Coloring Pages panel' : 'Browse Coloring Pages'}
-              className={`h-8 sm:h-9 px-2 sm:px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                pagesPanelOpen
-                  ? 'bg-[#2A9D8F] text-white hover:bg-[#228579]'
-                  : 'bg-white/10 text-white hover:bg-white/20'
-              }`}
+      {/* Clean Single-Row Top Studio Toolbar (Zero Duplicates) */}
+      <header
+        data-studio-ui="true"
+        className="h-14 px-2.5 sm:px-3.5 bg-white dark:bg-[#111C2D] text-[#0F1E36] dark:text-slate-100 border-b border-[#D8E2DF] dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 z-30 select-none"
+      >
+        {/* Left Group: Title (md+ only to prevent mobile truncation), PDF pager, Undo, Redo, Clear/Reset */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="hidden md:flex items-center gap-1.5 min-w-0 max-w-[180px] xl:max-w-[230px]">
+            <span className="w-7 h-7 rounded-lg bg-[#FFF7ED] dark:bg-orange-500/15 text-[#F97316] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <h1
+              title={title}
+              className="text-xs sm:text-sm font-extrabold tracking-tight truncate text-[#0F1E36] dark:text-white"
             >
-              {pagesPanelOpen ? (
-                <PanelRightClose className="w-3.5 h-3.5" />
-              ) : (
-                <PanelRightOpen className="w-3.5 h-3.5 text-[#FFB703]" />
-              )}
-              <span className="hidden md:inline">Pages</span>
-            </button>
-          )}
+              {title}
+            </h1>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleRequestNewBlankPage}
-            title="Start a fresh blank white drawing page"
-            className="hidden xl:inline-flex h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <FilePlus2 className="w-3.5 h-3.5 text-[#2A9D8F]" />
-            <span>New Blank Page</span>
-          </button>
-
-          {onUploadFile && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="hidden xl:inline-flex h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5 text-[#FFB703]" />
-              <span>Open PDF / Image</span>
-            </button>
-          )}
-
-          {/* Always-reachable Undo / Redo */}
-          <div className="flex items-center bg-white/10 rounded-lg p-0.5">
+          {/* Undo, Redo, Clear/Reset */}
+          <div className="flex items-center gap-0.5 bg-[#F1F5F9] dark:bg-slate-800 rounded-xl p-0.5 shrink-0">
             <button
               type="button"
               onClick={handleUndo}
               disabled={!canUndo}
               aria-label={t.canvas.undo}
               title={`${t.canvas.undo} (Ctrl+Z)`}
-              className="min-w-[32px] sm:min-w-[36px] h-7 sm:h-8 px-1.5 sm:px-2 rounded-md text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-35 hover:bg-white/15 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#334155] dark:text-slate-200 disabled:opacity-35 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               <Undo2 className="w-4 h-4" />
-              <span className="hidden xl:inline">{t.canvas.undo}</span>
             </button>
             <button
               type="button"
@@ -2867,2038 +2922,845 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
               disabled={!canRedo}
               aria-label={t.canvas.redo}
               title={`${t.canvas.redo} (Ctrl+Shift+Z)`}
-              className="min-w-[32px] sm:min-w-[36px] h-7 sm:h-8 px-1.5 sm:px-2 rounded-md text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-35 hover:bg-white/15 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#334155] dark:text-slate-200 disabled:opacity-35 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
               <Redo2 className="w-4 h-4" />
-              <span className="hidden xl:inline">{t.canvas.redo}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              aria-label="Clear and reset page"
+              title="Clear / Reset page"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#64748B] dark:text-slate-300 hover:bg-white hover:text-[#E63946] dark:hover:bg-slate-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
             </button>
           </div>
 
+          {pdfTotalPages > 1 && (
+            <div className="flex items-center gap-0.5 bg-[#F1F5F9] dark:bg-slate-800 rounded-lg px-1 py-0.5 text-xs font-bold shrink-0">
+              <button
+                type="button"
+                disabled={pdfPage <= 1}
+                onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous PDF page"
+                className="p-0.5 disabled:opacity-35 hover:text-[#F97316] cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="tabular-nums px-1 text-[11px]">
+                {pdfPage}/{pdfTotalPages}
+              </span>
+              <button
+                type="button"
+                disabled={pdfPage >= pdfTotalPages}
+                onClick={() => setPdfPage((p) => Math.min(pdfTotalPages, p + 1))}
+                aria-label="Next PDF page"
+                className="p-0.5 disabled:opacity-35 hover:text-[#F97316] cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Center-Right Controls (Tablet & Desktop md+) */}
+        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+          {availableSheets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenFlyout(null);
+                setPagesPanelOpen((open) => !open);
+              }}
+              aria-expanded={pagesPanelOpen}
+              className={`h-9 px-2.5 lg:px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+                pagesPanelOpen
+                  ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300'
+                  : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#0F1E36] dark:text-slate-100 hover:border-[#FDBA74] hover:bg-[#FFF7ED]/50'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-[#F97316]" />
+              <span>Pages ({availableSheets.length})</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={handleReset}
-            title={t.canvas.reset}
-            aria-label={t.canvas.reset}
-            className="hidden lg:inline-flex h-9 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={handleRequestNewBlankPage}
+            title="Start a fresh blank drawing sheet"
+            className="h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:border-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">{t.canvas.reset}</span>
+            <FilePlus2 className="w-3.5 h-3.5 text-[#2A9D8F]" />
+            <span className="hidden lg:inline">New Blank</span>
+          </button>
+
+          {onUploadFile && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Upload your own PDF or image to color"
+              className="h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:border-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#6366F1]" />
+              <span className="hidden 2xl:inline">Upload PDF/Image</span>
+              <span className="hidden lg:inline 2xl:hidden">Upload</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMirrorMode((m) => !m)}
+            aria-pressed={mirrorMode}
+            title="Mirror symmetry drawing across the center line"
+            className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+              mirrorMode
+                ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300 shadow-xs'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
+          >
+            <FlipHorizontal2 className="w-3.5 h-3.5" />
+            <span>Mirror</span>
           </button>
 
           <button
             type="button"
-            onClick={() => void handleDownloadPdf()}
-            title="Download PDF (includes coloring & worksheet annotations)"
-            className="hidden lg:inline-flex h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            onClick={() => setStayInsideLines((v) => !v)}
+            aria-pressed={stayInsideLines}
+            title="Keep brush strokes neatly inside the black outlines"
+            className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+              stayInsideLines
+                ? 'border-[#2A9D8F] bg-[#ECFDF5] text-[#0F766E] dark:bg-teal-500/20 dark:text-teal-300 shadow-xs'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
           >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>PDF</span>
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Stay Inside Lines</span>
+            <span className="xl:hidden">Inside Lines</span>
           </button>
+        </div>
 
-          <button
-            type="button"
-            onClick={handlePrintColored}
-            className="hidden md:inline-flex h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>{t.canvas.print}</span>
-          </button>
+        {/* Right Primary Actions: Paired PDF/Print/JPG (xl+) | Save & Print + ... menu (<xl) + Close (X) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Desktop Wide Paired Export Buttons */}
+          <div className="hidden xl:flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleDownloadPdf()}
+              title="Download print-ready PDF"
+              className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F1E36] dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#475569] dark:text-slate-300" />
+              <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintColored}
+              title="Print your artwork"
+              className="h-9 px-2.5 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{t.canvas.print}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveJpg}
+              title="Save artwork as JPG image"
+              className="h-9 px-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{t.canvas.saveJpg}</span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleSaveJpg}
-            aria-label={t.canvas.saveJpg}
-            className="h-8 sm:h-9 px-2 sm:px-3 rounded-lg bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline lg:hidden">Save</span>
-            <span className="hidden lg:inline">{t.canvas.saveJpg}</span>
-          </button>
+          {/* Compact Save & Print Orange Button (< xl) */}
+          <div className="relative xl:hidden">
+            <button
+              type="button"
+              onClick={() => setOpenFlyout((prev) => (prev === 'save' ? null : 'save'))}
+              aria-expanded={openFlyout === 'save'}
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Save &amp; Print</span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-85 hidden sm:inline" />
+            </button>
+
+            {openFlyout === 'save' && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute right-0 top-[calc(100%+8px)] w-44 p-1.5 rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl z-40 space-y-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handlePrintColored();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-[#2A9D8F]" />
+                  <span>{t.canvas.print}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handleSaveJpg();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#F97316]" />
+                  <span>Download JPG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    void handleDownloadPdf();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4 text-[#2563EB]" />
+                  <span>Download PDF</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile "..." More Menu (Upload PDF/Image, New Blank Page, Download JPG, Download PDF) */}
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              onClick={() => setOpenFlyout((prev) => (prev === 'more' ? null : 'more'))}
+              aria-expanded={openFlyout === 'more'}
+              aria-label="More options"
+              title="More options"
+              className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                openFlyout === 'more'
+                  ? 'bg-[#FFF7ED] text-[#EA580C] border border-[#F97316]'
+                  : 'bg-[#F1F5F9] hover:bg-[#E2E8F0] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#475569] dark:text-slate-200'
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+
+            {openFlyout === 'more' && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute right-0 top-[calc(100%+8px)] w-52 p-1.5 rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl z-40 space-y-1"
+              >
+                {onUploadFile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenFlyout(null);
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-[#6366F1]" />
+                    <span>Upload PDF/Image</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handleRequestNewBlankPage();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <FilePlus2 className="w-4 h-4 text-[#2A9D8F]" />
+                  <span>New Blank Page</span>
+                </button>
+                <div className="my-1 border-t border-[#E2E8F0] dark:border-slate-800" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handleSaveJpg();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#F97316]" />
+                  <span>Download JPG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    void handleDownloadPdf();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4 text-[#2563EB]" />
+                  <span>Download PDF</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label={t.canvas.close}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+            title={t.canvas.close}
+            className="w-9 h-9 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-[#475569] dark:text-slate-200 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Single-Row Docked Contextual Tool Options Sub-Bar (never overlaps the drawing canvas on mobile/tablet) */}
-      {hasContextSubBar && (
+      {/* Main 3-Pane Studio Workspace: Left Tool Dock | Centered Mint-Gray Canvas Stage | Right Color & Size Dock */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Always-Visible Left Tool Dock (Desktop & Tablet md+) */}
+        <StudioToolDock
+          activeTool={tool}
+          brushStyle={brushStyle}
+          lineStyle={lineStyle}
+          isShapeActive={isShapeActive}
+          isStampActive={isStampActive}
+          openSubFlyout={
+            openFlyout === 'shapes' || openFlyout === 'stamps' ? openFlyout : null
+          }
+          vectorCount={vectorObjects.length}
+          shapeGroups={SHAPE_GROUPS}
+          shapeLabels={shapeLabels}
+          variant="desktop"
+          onSelectBrushStyle={selectBrushStyleTool}
+          onSelectTool={(nextTool) => {
+            setOpenFlyout(null);
+            selectTool(nextTool as ToolMode);
+          }}
+          onToggleSubFlyout={(panel) => setOpenFlyout(panel)}
+          onLineStyleChange={handleLineStyleChange}
+        />
+
+        {/* Spacious Mint-Gray Canvas Stage */}
         <div
-          data-studio-ui="true"
-          onPointerDown={(e) => e.stopPropagation()}
-          className="shrink-0 bg-[#152642] text-white border-b border-white/10 px-2 sm:px-4 py-1.5 overflow-x-auto [scrollbar-width:none]"
+          onPointerDownCapture={handleStagePointerDownCapture}
+          onPointerMove={handleStagePointerMove}
+          onPointerUp={handleStagePointerUp}
+          onPointerCancel={handleStagePointerUp}
+          onWheel={handleWheel}
+          className="relative flex-1 min-w-0 min-h-0 bg-[#EAF0EE] dark:bg-[#0B1320] overflow-hidden touch-none select-none flex items-center justify-center"
         >
-          <div className="flex items-center sm:justify-center gap-1.5 w-max min-w-full flex-nowrap">
-            {activeDraftBanner === 'curve-bend' && (
-              <>
-                <span className="text-xs font-bold whitespace-nowrap px-1">Drag to bend curve</span>
-                <button
-                  type="button"
-                  onClick={commitCurveDraft}
-                  className="h-7 px-2.5 rounded-md bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
-                >
-                  Finish
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearInteractiveDrafts();
-                    redrawOverlay();
-                  }}
-                  className="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-
-            {activeDraftBanner === 'polygon' && (
-              <>
-                <span className="text-xs font-bold whitespace-nowrap px-1">
-                  Tap corners · Tap start to close
-                </span>
-                <button
-                  type="button"
-                  onClick={commitPolygonDraft}
-                  className="h-7 px-2.5 rounded-md bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearInteractiveDrafts();
-                    redrawOverlay();
-                  }}
-                  className="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-
-            {!activeDraftBanner && tool === 'brush' && (
-              <>
-                <div className="flex items-center gap-0.5 bg-white/10 rounded-lg p-0.5 shrink-0">
-                  {BRUSH_STYLE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setBrushStyle(opt.id)}
-                      className={`h-7 px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                        brushStyle === opt.id
-                          ? 'bg-white text-[#0F1E36]'
-                          : 'text-slate-200 hover:bg-white/15'
-                      }`}
-                    >
-                      {opt.id === 'soft' ? 'Soft' : opt.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={stayInsideLines}
-                  onClick={() => setStayInsideLines((v) => !v)}
-                  title="Clip brush strokes inside the shape or black outlines"
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    stayInsideLines
-                      ? 'bg-[#2A9D8F] text-white'
-                      : 'bg-white/10 text-white hover:bg-white/20'
-                  }`}
-                >
-                  {stayInsideLines ? (
-                    <Lock className="w-3.5 h-3.5" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-[#FFB703]" />
-                  )}
-                  <span>Stay Inside Lines</span>
-                </button>
-              </>
-            )}
-
-            {!activeDraftBanner && tool === 'bucket' && (
-              <>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={lockBackground}
-                  onClick={() => setLockBackground((v) => !v)}
-                  title={
-                    lockBackground
-                      ? 'Background is locked (prevents accidental outside white-space fills). Click to unlock and color the background.'
-                      : 'Background is unlocked — click white space to color the background, or click here to lock it.'
-                  }
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    lockBackground
-                      ? 'bg-[#2A9D8F] text-white'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                  }`}
-                >
-                  {lockBackground ? (
-                    <Lock className="w-3.5 h-3.5" />
-                  ) : (
-                    <Unlock className="w-3.5 h-3.5 text-[#FFB703]" />
-                  )}
-                  <span>{lockBackground ? 'BG Locked' : 'BG Unlocked'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={lockColoredAreas}
-                  onClick={() => setLockColoredAreas((v) => !v)}
-                  title="Colour Locking: protect already-colored regions and shapes from being overwritten"
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    lockColoredAreas
-                      ? 'bg-[#FFB703] text-[#0F1E36]'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                  }`}
-                >
-                  {lockColoredAreas ? (
-                    <Lock className="w-3.5 h-3.5" />
-                  ) : (
-                    <Unlock className="w-3.5 h-3.5 opacity-75" />
-                  )}
-                  <span>Lock Colors</span>
-                </button>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={lockShapeFills}
-                  onClick={() => setLockShapeFills((v) => !v)}
-                  title="Shape Fill Locking: protect drawn shapes from Paint Bucket fill changes"
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    lockShapeFills
-                      ? 'bg-[#E63946] text-white'
-                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                  }`}
-                >
-                  {lockShapeFills ? (
-                    <Lock className="w-3.5 h-3.5" />
-                  ) : (
-                    <Unlock className="w-3.5 h-3.5 opacity-75" />
-                  )}
-                  <span>Lock Shapes</span>
-                </button>
-              </>
-            )}
-
-            {showSelectContextBar && (
-              <>
-                {firstStrokeSelected && (
-                  <>
-                    <label className="flex items-center gap-1.5 px-2 h-7 rounded-lg bg-white/10 text-[11px] font-bold whitespace-nowrap shrink-0">
-                      <span className="text-slate-200">Width</span>
-                      <input
-                        type="range"
-                        min={1}
-                        max={36}
-                        aria-label="Selected shape line width"
-                        value={Math.max(1, Math.min(36, activeLineWidth))}
-                        onChange={(e) => handleLineWidthChange(Number(e.target.value))}
-                        onPointerUp={commitSelectedStyleToHistory}
-                        onKeyUp={commitSelectedStyleToHistory}
-                        className="w-20 sm:w-24 accent-[#FFB703] cursor-pointer"
-                      />
-                      <span className="w-7 text-right tabular-nums font-mono text-[#FFB703]">
-                        {activeLineWidth}px
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-0.5 bg-white/10 rounded-lg p-0.5 shrink-0">
-                      {(
-                        [
-                          { id: 'solid' as LineStyle, label: 'Solid' },
-                          { id: 'dashed' as LineStyle, label: 'Dash' },
-                          { id: 'dotted' as LineStyle, label: 'Dot' },
-                        ]
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleLineStyleChange(opt.id)}
-                          className={`h-6 px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                            activeLineStyle === opt.id
-                              ? 'bg-[#2A9D8F] text-white'
-                              : 'text-slate-200 hover:bg-white/15'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-                {!firstStrokeSelected && selectedObject?.kind === 'text' && (
-                  <label className="flex items-center gap-1.5 px-2 h-7 rounded-lg bg-white/10 text-[11px] font-bold whitespace-nowrap shrink-0">
-                    <span className="text-slate-200">Size</span>
-                    <input
-                      type="range"
-                      min={16}
-                      max={72}
-                      aria-label="Selected text size"
-                      value={selectedObject.fontSize || textSize}
-                      onChange={(e) => handleTextSizeChange(Number(e.target.value))}
-                      onPointerUp={commitSelectedStyleToHistory}
-                      onKeyUp={commitSelectedStyleToHistory}
-                      className="w-20 sm:w-24 accent-[#FFB703] cursor-pointer"
-                    />
-                    <span className="w-8 text-right tabular-nums font-mono text-[#FFB703]">
-                      {selectedObject.fontSize || textSize}px
-                    </span>
-                  </label>
-                )}
-                {selectedFillableObjects.length > 0 && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={selectedFillLocked}
-                    onClick={handleToggleSelectedFillLock}
-                    title={
-                      selectedFillLocked
-                        ? 'Unlock this shape so Paint Bucket can change its fill'
-                        : 'Lock this shape fill so Paint Bucket clicks cannot change its color'
-                    }
-                    className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      selectedFillLocked
-                        ? 'bg-[#E63946] text-white'
-                        : 'bg-white/10 text-white hover:bg-white/20'
-                    }`}
-                  >
-                    {selectedFillLocked ? (
-                      <Lock className="w-3.5 h-3.5" />
-                    ) : (
-                      <Unlock className="w-3.5 h-3.5 text-[#FFB703]" />
-                    )}
-                    <span>{selectedFillLocked ? 'Fill Locked' : 'Lock Fill'}</span>
-                  </button>
-                )}
-                {tool !== 'select' && selectedObjects.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => selectTool('select')}
-                    title="Move, resize, or rotate selected shape"
-                    className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <MousePointer2 className="w-3.5 h-3.5 text-[#FFB703]" />
-                    <span>Move / Resize</span>
-                  </button>
-                )}
-                {tool === 'select' && vectorObjects.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setMultiSelectMode((m) => !m)}
-                      aria-pressed={multiSelectMode}
-                      className={`h-7 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        multiSelectMode
-                          ? 'bg-[#FFB703] text-[#0F1E36]'
-                          : 'bg-white/10 text-white hover:bg-white/20'
-                      }`}
-                    >
-                      {multiSelectMode ? 'Multi-Select: ON' : 'Select Multiple'}
-                    </button>
-                    {selectedObjects.length >= 2 && (
-                      <button
-                        type="button"
-                        onClick={handleMergeSelected}
-                        title="Merge selected shapes into one group (Ctrl+G)"
-                        className="h-7 px-2.5 rounded-lg bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Combine className="w-3.5 h-3.5" />
-                        <span>Merge ({selectedObjects.length})</span>
-                      </button>
-                    )}
-                    {hasSelectedMergedGroup && (
-                      <button
-                        type="button"
-                        onClick={handleUnmergeSelected}
-                        title="Unmerge selected group back into separate shapes (Ctrl+Shift+G)"
-                        className="h-7 px-2.5 rounded-lg bg-[#FFB703] hover:bg-[#F59E0B] text-[#0F1E36] text-[11px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Ungroup className="w-3.5 h-3.5" />
-                        <span>Unmerge</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => selectTool('trim')}
-                      title="Trim / Erase overlapping shape lines"
-                      className="h-7 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <Scissors className="w-3.5 h-3.5 text-[#FFB703]" />
-                      <span className="hidden sm:inline">Trim</span>
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Full-Viewport Canvas Workspace + Desktop Display Ad Sidebar */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-      <div
-        onWheel={handleWheel}
-        onPointerDownCapture={handleStagePointerDownCapture}
-        onPointerMoveCapture={handleStagePointerMove}
-        onPointerUpCapture={handleStagePointerUp}
-        onPointerCancelCapture={handleStagePointerUp}
-        className="flex-1 relative min-h-0 min-w-0 overflow-hidden bg-[#ECE8E1] dark:bg-[#0B1320] flex items-center justify-center select-none touch-none"
-      >
-        {/* Responsive Floating Toolbox: Horizontal Fixed Bottom Dock on Mobile (< md), Vertical Left Rail on Desktop (md+) */}
-        <div
-          data-studio-ui="true"
-          className="no-print absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 md:bottom-auto md:left-3.5 md:top-1/2 md:translate-x-0 md:-translate-y-1/2 z-30 flex flex-col-reverse md:flex-row items-center md:items-start gap-2 pointer-events-none max-w-[calc(100vw-16px)] md:max-w-none md:max-h-[calc(100%-16px)]"
-        >
-          {/* Desktop-only collapsed reopen pill */}
-          {!railExpanded && (
-            <button
-              type="button"
-              onClick={() => setRailExpanded(true)}
-              aria-label="Open tool box"
-              title="Open tool box"
-              className="hidden md:flex pointer-events-auto min-w-[46px] min-h-[46px] px-2.5 py-2 rounded-2xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-2xl flex-col items-center justify-center gap-1 hover:bg-[#192D4E] transition-colors cursor-pointer"
-            >
-              <PanelLeftOpen className="w-4 h-4 text-[#FFB703]" />
-              {color === 'transparent' ? (
-                <span className="relative w-4 h-4 rounded-full border-2 border-white/80 bg-white overflow-hidden block">
-                  <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
-                </span>
-              ) : (
-                <span
-                  className="w-4 h-4 rounded-full border-2 border-white/80"
-                  style={{ backgroundColor: color }}
-                />
-              )}
-            </button>
-          )}
-
-          <nav
-            aria-label="Studio tools"
-            className={`pointer-events-auto bg-[#0F1E36]/95 text-white border border-white/15 rounded-2xl shadow-2xl p-1 md:p-1.5 flex-row md:flex-col items-center gap-0.5 md:gap-1 max-w-full overflow-x-auto md:overflow-x-visible md:max-h-[calc(100dvh-116px)] md:overflow-y-auto [scrollbar-width:none] touch-pan-x md:touch-pan-y backdrop-blur-md ${
-              railExpanded ? 'flex' : 'flex md:hidden'
-            }`}
-          >
-            {/* Collapse Rail Button (Desktop only) */}
-            <button
-              type="button"
-              onClick={() => {
-                setOpenFlyout(null);
-                setRailExpanded(false);
-              }}
-              aria-label="Hide tool box"
-              title="Hide tool box"
-              className="hidden md:flex w-11 h-7 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <PanelLeftClose className="w-4 h-4" />
-            </button>
-
-            <div className="hidden md:block w-7 h-px bg-white/10 my-0.5" />
-
-            {/* 0. Primary Select / Move (Pointer) Tool — Always Visible (Shortcut: V) */}
-            <button
-              type="button"
-              onClick={() => {
-                selectTool('select');
-                setOpenFlyout(null);
-              }}
-              aria-label="Select / Move (V)"
-              aria-pressed={tool === 'select'}
-              title="Select / Move (V)"
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                tool === 'select'
-                  ? 'bg-[#2A9D8F] text-white shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              <MousePointer2 className="w-5 h-5" />
-              {vectorObjects.length > 0 && (
-                <span
-                  className={`absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold tabular-nums flex items-center justify-center ${
-                    tool === 'select'
-                      ? 'bg-white text-[#0F1E36]'
-                      : 'bg-[#2A9D8F] text-white'
-                  }`}
-                >
-                  {vectorObjects.length}
-                </span>
-              )}
-            </button>
-
-            {/* 1a. Mobile Direct Fill Tool Button (< md) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (tool === 'bucket') {
-                  toggleFlyout('coloring');
-                } else {
-                  selectTool('bucket');
-                  setOpenFlyout(null);
-                }
-              }}
-              aria-label={t.canvas.bucket}
-              aria-pressed={tool === 'bucket'}
-              title={`${t.canvas.bucket} (Tap again for fill options)`}
-              className={`md:hidden relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                tool === 'bucket'
-                  ? 'bg-[#E63946] text-white shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              <PaintBucket className="w-5 h-5" />
-              <CornerFlyoutMark active={tool === 'bucket'} />
-            </button>
-
-            {/* 1b. Mobile Direct Brush / Eraser / Track Tool Button (< md) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (tool === 'brush' || tool === 'highlighter' || tool === 'eraser') {
-                  toggleFlyout('coloring');
-                } else {
-                  selectTool('brush');
-                  setOpenFlyout(null);
-                }
-              }}
-              aria-label={t.canvas.brush}
-              aria-pressed={tool === 'brush' || tool === 'highlighter' || tool === 'eraser'}
-              title={`${t.canvas.brush} (Tap again for brush, eraser & textures)`}
-              className={`md:hidden relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                tool === 'brush' ||
-                tool === 'highlighter' ||
-                tool === 'eraser'
-                  ? 'bg-[#E63946] text-white shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              {tool === 'eraser' ? (
-                <Eraser className="w-5 h-5" />
-              ) : tool === 'highlighter' ? (
-                <Highlighter className="w-5 h-5" />
-              ) : (
-                <Brush className="w-5 h-5" />
-              )}
-              <CornerFlyoutMark
-                active={
-                  tool === 'brush' ||
-                  tool === 'highlighter' ||
-                  tool === 'eraser'
-                }
-              />
-            </button>
-
-            {/* 1. Desktop Coloring & Tracing Group Toggle (md+) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (!isColoringGroupActive) {
-                  selectTool(lastColoringTool);
-                  setOpenFlyout('coloring');
-                } else {
-                  toggleFlyout('coloring');
-                }
-              }}
-              aria-label="Coloring & tracing tools"
-              aria-expanded={openFlyout === 'coloring'}
-              title="Coloring & Tracing (Fill, Brush, Track, Eraser)"
-              className={`hidden md:flex relative w-11 h-11 shrink-0 rounded-xl items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'coloring' || isColoringGroupActive
-                  ? 'bg-[#E63946] text-white shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              <ActiveColoringIcon className="w-5 h-5" />
-              <CornerFlyoutMark active={openFlyout === 'coloring' || isColoringGroupActive} />
-            </button>
-
-            {/* 2. Shapes & Worksheet Toolkit Toggle (Complete MS Paint Shapes, Trim, Text, Stamps) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedIdsRef.current.length > 0 && tool === 'select') {
-                  toggleFlyout('lines');
-                } else if (!isLineGroupActive) {
-                  selectTool(lastLineTool);
-                  setOpenFlyout('lines');
-                } else {
-                  toggleFlyout('lines');
-                }
-              }}
-              aria-label="Shapes & worksheet tools"
-              aria-expanded={openFlyout === 'lines'}
-              title="Shapes & Worksheet Tools (Lines, Curves, Polygons, Arrows, Stars, Callouts, Text & Stamps)"
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'lines' || isLineGroupActive
-                  ? 'bg-[#2A9D8F] text-white shadow-sm'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              {renderActiveLineIcon('w-5 h-5')}
-              <CornerFlyoutMark active={openFlyout === 'lines' || isLineGroupActive} />
-            </button>
-
-            {/* 3. Foreground Color Swatch Toggle */}
-            <button
-              type="button"
-              onClick={() => toggleFlyout('color')}
-              aria-label="Color palette"
-              aria-expanded={openFlyout === 'color'}
-              title="Colors & Custom Picker"
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'color'
-                  ? 'bg-white/20 ring-2 ring-[#FFB703]'
-                  : 'hover:bg-white/10'
-              }`}
-            >
-              {color === 'transparent' ? (
-                <span
-                  title="No Fill (Transparent)"
-                  className="relative w-6 h-6 md:w-7 md:h-7 rounded-lg border-2 border-white bg-white shadow-inner block overflow-hidden"
-                >
-                  <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
-                </span>
-              ) : (
-                <span
-                  className="w-6 h-6 md:w-7 md:h-7 rounded-lg border-2 border-white shadow-inner block"
-                  style={{ backgroundColor: color }}
-                />
-              )}
-              <CornerFlyoutMark active={openFlyout === 'color'} />
-            </button>
-
-            {/* 4. Size, Style & Outline Protection Toggle */}
-            <button
-              type="button"
-              onClick={() => toggleFlyout('settings')}
-              aria-label="Tool size & outline settings"
-              aria-expanded={openFlyout === 'settings'}
-              title="Size, Tolerance & Outline Protection"
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'settings'
-                  ? 'bg-white/20 text-[#FFB703]'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              <SlidersHorizontal className="w-5 h-5" />
-              <CornerFlyoutMark active={openFlyout === 'settings'} />
-            </button>
-
-            {/* 5. Zoom & Pan Navigation Toggle */}
-            <button
-              type="button"
-              onClick={() => toggleFlyout('view')}
-              aria-label="Zoom and pan controls"
-              aria-expanded={openFlyout === 'view'}
-              title={`Zoom & Pan (${zoom}%)`}
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'view' || tool === 'pan'
-                  ? 'bg-[#FFB703] text-[#0F1E36]'
-                  : 'text-slate-200 hover:bg-white/10'
-              }`}
-            >
-              {tool === 'pan' ? (
-                <Hand className="w-5 h-5" />
-              ) : (
-                <ZoomIn className="w-5 h-5" />
-              )}
-              <CornerFlyoutMark active={openFlyout === 'view' || tool === 'pan'} />
-            </button>
-
-            <div className="hidden md:block w-7 h-px bg-white/10 my-0.5" />
-
-            {/* 6. Page & Export Actions Toggle (More) */}
-            <button
-              type="button"
-              onClick={() => toggleFlyout('file')}
-              aria-label="Page actions and export"
-              aria-expanded={openFlyout === 'file'}
-              title="Open PDF/Image, Reset, Print & Download"
-              className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                openFlyout === 'file'
-                  ? 'bg-white/20 text-white'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <MoreHorizontal className="w-5 h-5" />
-              <CornerFlyoutMark active={openFlyout === 'file'} />
-            </button>
-          </nav>
-
-          {/* Contextual Nested Flyout Popover (opens above bottom dock on mobile, beside left rail on desktop) */}
-          {openFlyout && (
+          {/* Floating Minimal Action Pill ONLY for 2-Step Curve Bend or Click-Vertex Polygon */}
+          {!loading && (activeDraftBanner === 'curve-bend' || activeDraftBanner === 'polygon') && (
             <div
-              role="region"
-              aria-label="Tool options panel"
-              className="pointer-events-auto touch-pan-y w-[min(340px,calc(100vw-20px))] md:w-[292px] max-w-[calc(100vw-20px)] md:max-w-[calc(100vw-88px)] max-h-[min(56dvh,calc(100dvh-168px))] md:max-h-[calc(100dvh-124px)] overflow-y-auto rounded-2xl bg-white/98 dark:bg-[#111C2D]/98 text-[#0F1E36] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 shadow-2xl p-3 sm:p-3.5 backdrop-blur-md"
+              data-studio-ui="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0F1E36]/95 text-white shadow-lg border border-white/10 text-xs font-bold whitespace-nowrap"
             >
-              {/* Flyout 1: Coloring & Tracing Tools */}
-              {openFlyout === 'coloring' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
-                      Coloring &amp; Tracing
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close panel"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { id: 'bucket' as ToolMode, label: t.canvas.bucket, sub: 'Tap to fill', icon: PaintBucket },
-                      { id: 'brush' as ToolMode, label: t.canvas.brush, sub: 'Freehand pen', icon: Brush },
-                      { id: 'highlighter' as ToolMode, label: 'Track', sub: 'Word marker', icon: Highlighter },
-                      { id: 'eraser' as ToolMode, label: t.canvas.eraser, sub: 'Clean paper', icon: Eraser },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      const active = tool === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => selectTool(item.id)}
-                          className={`min-h-[48px] px-2.5 py-2 rounded-xl flex items-center gap-2 text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#E63946] text-white shadow-sm'
-                              : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold leading-tight truncate">
-                              {item.label}
-                            </div>
-                            <div
-                              className={`text-[10px] leading-tight truncate ${
-                                active ? 'text-white/80' : 'text-[#64748B] dark:text-slate-400'
-                              }`}
-                            >
-                              {item.sub}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Brush Textures & "Stay Inside Lines" Magic Toggle */}
-                  {tool === 'brush' && (
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800 space-y-2.5">
-                      <div>
-                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400 mb-1.5">
-                          Brush Texture
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {BRUSH_STYLE_OPTIONS.map((opt) => {
-                            const active = brushStyle === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() => setBrushStyle(opt.id)}
-                                className={`px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer border ${
-                                  active
-                                    ? 'bg-[#0F1E36] text-white border-[#0F1E36] dark:bg-white dark:text-[#0F1E36] dark:border-white shadow-sm'
-                                    : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                                }`}
-                              >
-                                <div className="text-xs font-extrabold leading-tight">
-                                  {opt.label}
-                                </div>
-                                <div
-                                  className={`text-[10px] leading-tight mt-0.5 ${
-                                    active
-                                      ? 'text-white/75 dark:text-[#0F1E36]/75'
-                                      : 'text-[#64748B] dark:text-slate-400'
-                                  }`}
-                                >
-                                  {opt.desc}
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={stayInsideLines}
-                        onClick={() => setStayInsideLines((v) => !v)}
-                        className={`w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          stayInsideLines
-                            ? 'bg-[#2A9D8F] text-white border-[#228579] shadow-sm'
-                            : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          {stayInsideLines ? (
-                            <Lock className="w-4 h-4 shrink-0" />
-                          ) : (
-                            <Sparkles className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                          )}
-                          <span className="text-left min-w-0">
-                            <span className="block text-xs font-extrabold leading-tight">
-                              Stay Inside Lines
-                            </span>
-                            <span
-                              className={`block text-[10px] leading-tight ${
-                                stayInsideLines ? 'text-white/85' : 'text-[#64748B] dark:text-slate-400'
-                              }`}
-                            >
-                              Magic Brush clipping
-                            </span>
-                          </span>
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
-                            stayInsideLines
-                              ? 'bg-white text-[#0F1E36]'
-                              : 'bg-slate-200 dark:bg-slate-700 text-[#64748B] dark:text-slate-300'
-                          }`}
-                        >
-                          {stayInsideLines ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Quick Size / Tolerance right inside Coloring Box */}
-                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
-                    {tool === 'bucket' ? (
-                      <div className="space-y-2.5">
-                        <div>
-                          <div className="flex items-center justify-between text-xs font-bold mb-1">
-                            <span>{t.canvas.tolerance}</span>
-                            <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                              {tolerance}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={10}
-                            max={100}
-                            value={tolerance}
-                            onChange={(e) => setTolerance(Number(e.target.value))}
-                            className="w-full accent-[#E63946] cursor-pointer"
-                          />
-                        </div>
-
-                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800 space-y-1.5">
-                          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
-                            Fill &amp; Color Locks
-                          </div>
-
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={lockBackground}
-                            onClick={() => setLockBackground((v) => !v)}
-                            className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                              lockBackground
-                                ? 'bg-[#2A9D8F] text-white border-[#228579] shadow-sm'
-                                : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              {lockBackground ? (
-                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                              ) : (
-                                <Unlock className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                              )}
-                              <span className="text-left min-w-0">
-                                <span className="block text-xs font-extrabold leading-tight">
-                                  Lock Background
-                                </span>
-                                <span
-                                  className={`block text-[10px] leading-tight ${
-                                    lockBackground
-                                      ? 'text-white/85'
-                                      : 'text-[#64748B] dark:text-slate-400'
-                                  }`}
-                                >
-                                  Protect outer white space
-                                </span>
-                              </span>
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
-                                lockBackground
-                                  ? 'bg-white text-[#0F1E36]'
-                                  : 'bg-slate-200 dark:bg-slate-700 text-[#64748B] dark:text-slate-300'
-                              }`}
-                            >
-                              {lockBackground ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={lockColoredAreas}
-                            onClick={() => setLockColoredAreas((v) => !v)}
-                            className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                              lockColoredAreas
-                                ? 'bg-[#0F1E36] text-white border-[#0F1E36] dark:bg-[#FFB703] dark:text-[#0F1E36] dark:border-[#FFB703] shadow-sm'
-                                : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              {lockColoredAreas ? (
-                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                              ) : (
-                                <Unlock className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                              )}
-                              <span className="text-left min-w-0">
-                                <span className="block text-xs font-extrabold leading-tight">
-                                  Lock Colored Areas
-                                </span>
-                                <span
-                                  className={`block text-[10px] leading-tight ${
-                                    lockColoredAreas
-                                      ? 'text-white/80 dark:text-[#0F1E36]/80'
-                                      : 'text-[#64748B] dark:text-slate-400'
-                                  }`}
-                                >
-                                  Don&apos;t overwrite filled colors
-                                </span>
-                              </span>
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
-                                lockColoredAreas
-                                  ? 'bg-white text-[#0F1E36]'
-                                  : 'bg-slate-200 dark:bg-slate-700 text-[#64748B] dark:text-slate-300'
-                              }`}
-                            >
-                              {lockColoredAreas ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={lockShapeFills}
-                            onClick={() => setLockShapeFills((v) => !v)}
-                            className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                              lockShapeFills
-                                ? 'bg-[#E63946] text-white border-[#C92A37] shadow-sm'
-                                : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              {lockShapeFills ? (
-                                <Lock className="w-3.5 h-3.5 shrink-0" />
-                              ) : (
-                                <Unlock className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                              )}
-                              <span className="text-left min-w-0">
-                                <span className="block text-xs font-extrabold leading-tight">
-                                  Lock Shape Fills
-                                </span>
-                                <span
-                                  className={`block text-[10px] leading-tight ${
-                                    lockShapeFills
-                                      ? 'text-white/85'
-                                      : 'text-[#64748B] dark:text-slate-400'
-                                  }`}
-                                >
-                                  Protect drawn shapes from fill
-                                </span>
-                              </span>
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 ${
-                                lockShapeFills
-                                  ? 'bg-white text-[#0F1E36]'
-                                  : 'bg-slate-200 dark:bg-slate-700 text-[#64748B] dark:text-slate-300'
-                              }`}
-                            >
-                              {lockShapeFills ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span>{t.canvas.brushSize}</span>
-                          <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                            {brushSize}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={2}
-                          max={48}
-                          value={brushSize}
-                          onChange={(e) => setBrushSize(Number(e.target.value))}
-                          className="w-full accent-[#E63946] cursor-pointer"
-                        />
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {BRUSH_SIZE_PRESETS.map((preset) => {
-                            const active = brushSize === preset.size;
-                            return (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                onClick={() => setBrushSize(preset.size)}
-                                className={`h-9 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                                  active
-                                    ? 'bg-[#0F1E36] text-white dark:bg-white dark:text-[#0F1E36]'
-                                    : 'bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
-                                }`}
-                                title={preset.label}
-                                aria-label={`Brush size ${preset.label}`}
-                              >
-                                <span
-                                  className="rounded-full bg-current block shrink-0"
-                                  style={{
-                                    width: Math.min(14, Math.max(4, Math.round(preset.size * 0.36))),
-                                    height: Math.min(14, Math.max(4, Math.round(preset.size * 0.36))),
-                                  }}
-                                />
-                                <span className="text-[10px] font-extrabold">{preset.id}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Flyout 2: Complete MS Paint Shapes Library & Worksheet Tools */}
-              {openFlyout === 'lines' && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white block truncate">
-                        Shapes &amp; Worksheet
-                      </span>
-                      {isVectorShapeTool(tool) && (
-                        <span className="text-[10px] font-bold text-[#2A9D8F] block truncate">
-                          {SHAPE_META[tool].label}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close panel"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Classic MS Paint Shapes Library grouped cleanly */}
-                  <div className="space-y-2">
-                    {SHAPE_GROUPS.map((group) => (
-                      <div key={group.title}>
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400 mb-1">
-                          {group.title}
-                        </div>
-                        <div className={`grid ${group.cols} gap-1.5`}>
-                          {group.kinds.map((shapeKind) => {
-                            const meta = SHAPE_META[shapeKind];
-                            const active = tool === shapeKind;
-                            return (
-                              <button
-                                key={shapeKind}
-                                type="button"
-                                title={meta.label}
-                                aria-label={meta.label}
-                                aria-pressed={active}
-                                onClick={() => selectTool(shapeKind)}
-                                className={`h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                                  active
-                                    ? 'bg-[#2A9D8F] text-white shadow-sm'
-                                    : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                                }`}
-                              >
-                                <ShapeIcon kind={shapeKind} className="w-4 h-4" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Worksheet Edit, Text & Quick Stamps */}
-                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400 mb-1">
-                      Trim, Text &amp; Stamps
-                    </div>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {[
-                        {
-                          id: 'trim' as ToolMode,
-                          label: 'Trim',
-                          title: 'Trim / Erase overlapping shape lines',
-                          icon: Scissors,
-                          activeClass: 'bg-[#E63946] text-white shadow-sm',
-                        },
-                        {
-                          id: 'text' as ToolMode,
-                          label: 'Text',
-                          title: 'Add Text Label',
-                          icon: Type,
-                          activeClass: 'bg-[#2A9D8F] text-white shadow-sm',
-                        },
-                        {
-                          id: 'stamp-check' as ToolMode,
-                          label: '✓',
-                          title: 'Checkmark Stamp',
-                          icon: Check,
-                          activeClass: 'bg-[#2A9D8F] text-white shadow-sm',
-                        },
-                        {
-                          id: 'stamp-cross' as ToolMode,
-                          label: '✗',
-                          title: 'Cross Stamp',
-                          icon: X,
-                          activeClass: 'bg-[#2A9D8F] text-white shadow-sm',
-                        },
-                        {
-                          id: 'stamp-star' as ToolMode,
-                          label: '★',
-                          title: 'Star Stamp',
-                          icon: Star,
-                          activeClass: 'bg-[#2A9D8F] text-white shadow-sm',
-                        },
-                      ].map((item) => {
-                        const Icon = item.icon;
-                        const active = tool === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            title={item.title}
-                            aria-label={item.title}
-                            onClick={() => selectTool(item.id)}
-                            className={`min-h-[42px] py-1 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-extrabold leading-tight transition-colors cursor-pointer ${
-                              active
-                                ? item.activeClass
-                                : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                            }`}
-                          >
-                            <Icon className="w-3.5 h-3.5 shrink-0" />
-                            <span>{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Contextual Style / Size Controls */}
-                  {tool === 'trim' ? (
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
-                      <div className="flex items-center justify-between text-xs font-bold mb-1">
-                        <span>Trim Eraser Size</span>
-                        <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                          {brushSize}px
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={4}
-                        max={36}
-                        value={Math.max(4, Math.min(36, brushSize))}
-                        onChange={(e) => setBrushSize(Number(e.target.value))}
-                        className="w-full accent-[#E63946] cursor-pointer"
-                      />
-                    </div>
-                  ) : tool === 'text' || selectedObject?.kind === 'text' ? (
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
-                      <div className="flex items-center justify-between text-xs font-bold mb-1">
-                        <span>Text Size</span>
-                        <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                          {selectedObject?.kind === 'text' && selectedObject.fontSize
-                            ? selectedObject.fontSize
-                            : textSize}
-                          px
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={16}
-                        max={72}
-                        value={
-                          selectedObject?.kind === 'text' && selectedObject.fontSize
-                            ? selectedObject.fontSize
-                            : textSize
-                        }
-                        onChange={(e) => handleTextSizeChange(Number(e.target.value))}
-                        onPointerUp={commitSelectedStyleToHistory}
-                        className="w-full accent-[#2A9D8F] cursor-pointer"
-                      />
-                    </div>
-                  ) : (
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800 space-y-2.5">
-                      {/* Line Style: Solid / Dashed / Dotted */}
-                      <div>
-                        <div className="flex items-center justify-between text-xs font-bold text-[#64748B] dark:text-slate-400 mb-1">
-                          <span>Line Style</span>
-                          {firstStrokeSelected && (
-                            <span className="text-[10px] font-extrabold text-[#2A9D8F]">
-                              Selected
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700">
-                          {(['solid', 'dashed', 'dotted'] as LineStyle[]).map((style) => (
-                            <button
-                              key={style}
-                              type="button"
-                              onClick={() => handleLineStyleChange(style)}
-                              className={`min-h-[32px] text-xs font-bold rounded-lg capitalize transition-colors cursor-pointer ${
-                                activeLineStyle === style
-                                  ? 'bg-[#2A9D8F] text-white'
-                                  : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
-                              }`}
-                            >
-                              {style}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Line Thickness */}
-                      <div>
-                        <div className="flex items-center justify-between text-xs font-bold mb-1">
-                          <span className="flex items-center gap-1.5">
-                            <span>Line Width</span>
-                            {firstStrokeSelected && (
-                              <span className="text-[10px] font-extrabold text-[#2A9D8F]">
-                                (Selected)
-                              </span>
-                            )}
-                          </span>
-                          <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                            {activeLineWidth}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={36}
-                          value={Math.max(1, Math.min(36, activeLineWidth))}
-                          onChange={(e) => handleLineWidthChange(Number(e.target.value))}
-                          onPointerUp={commitSelectedStyleToHistory}
-                          onKeyUp={commitSelectedStyleToHistory}
-                          className="w-full accent-[#2A9D8F] cursor-pointer"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
-                    {toolHint}
-                  </p>
-                </div>
-              )}
-
-              {/* Flyout 3: Quick Color Palette (Recent Colors + Preset Palettes + No Fill + Custom Picker) */}
-              {openFlyout === 'color' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
-                      Color Palette
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close colors"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Recent Colors Row at Top (auto-tracks last 8 used colors without duplicates) */}
-                  {recentColors.length > 0 && (
-                    <div>
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400 mb-1.5">
-                        Recent Colors
-                      </div>
-                      <div className="grid grid-cols-8 gap-1.5">
-                        {recentColors.map((hex) => {
-                          const active = color.toUpperCase() === hex.toUpperCase();
-                          return (
-                            <button
-                              key={hex}
-                              type="button"
-                              onClick={() => selectColor(hex)}
-                              title={hex}
-                              aria-label={`Recent color ${hex}`}
-                              style={{ backgroundColor: hex }}
-                              className={`w-full aspect-square rounded-lg border cursor-pointer transition-transform ${
-                                active
-                                  ? 'ring-2 ring-offset-1 ring-[#0F1E36] dark:ring-white scale-105 border-black/30'
-                                  : 'border-black/15 hover:scale-105'
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Switchable Preset Palette Tabs */}
-                  <div className="space-y-2 pt-2 border-t border-[#E2E8F0] dark:border-slate-800">
-                    <div
-                      role="tablist"
-                      aria-label="Preset color palettes"
-                      className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700"
-                    >
-                      {PALETTE_PRESETS.map((preset) => {
-                        const active = activePalette === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={active}
-                            onClick={() => setActivePalette(preset.id)}
-                            className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer truncate ${
-                              active
-                                ? 'bg-[#0F1E36] text-white dark:bg-white dark:text-[#0F1E36] shadow-xs'
-                                : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* 16 Swatches for Selected Preset */}
-                    <div className="grid grid-cols-4 gap-2">
-                      {(
-                        PALETTE_PRESETS.find((p) => p.id === activePalette) || PALETTE_PRESETS[0]
-                      ).swatches.map((swatch) => {
-                        const selected = color.toUpperCase() === swatch.hex.toUpperCase();
-                        return (
-                          <button
-                            key={swatch.hex}
-                            type="button"
-                            title={swatch.name}
-                            aria-label={swatch.name}
-                            onClick={() => selectColor(swatch.hex)}
-                            style={{ backgroundColor: swatch.hex }}
-                            className={`w-full h-9 rounded-xl border transition-transform cursor-pointer ${
-                              selected
-                                ? 'ring-2 ring-offset-2 ring-[#0F1E36] dark:ring-white dark:ring-offset-slate-900 scale-105 border-black/25'
-                                : 'border-black/15 hover:scale-105'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* No Fill (Transparent) Swatch + Custom Color Picker */}
-                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800 space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => selectColor('transparent')}
-                      aria-pressed={color === 'transparent'}
-                      className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold transition-colors cursor-pointer ${
-                        color === 'transparent'
-                          ? 'bg-[#0F1E36] text-white border-[#0F1E36] dark:bg-white dark:text-[#0F1E36]'
-                          : 'bg-[#FAF8F5] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="relative w-6 h-6 rounded-md border border-slate-300 bg-white overflow-hidden block shrink-0">
-                          <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
-                        </span>
-                        <span>No Fill (Transparent)</span>
-                      </span>
-                      <span className="text-[10px] opacity-75">Clear fill</span>
-                    </button>
-
-                    <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {color === 'transparent' ? (
-                          <span className="relative w-7 h-7 rounded-lg border border-slate-300 bg-white overflow-hidden block shrink-0">
-                            <span className="absolute inset-x-0 top-1/2 h-0.5 bg-[#E63946] -rotate-45 -translate-y-1/2" />
-                          </span>
-                        ) : (
-                          <span
-                            className="w-7 h-7 rounded-lg border border-black/20 shrink-0"
-                            style={{ backgroundColor: color }}
-                          />
-                        )}
-                        <span className="text-xs font-mono font-bold uppercase text-[#1E293B] dark:text-slate-200 truncate">
-                          {color === 'transparent' ? 'NO FILL' : color}
-                        </span>
-                      </div>
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold cursor-pointer shrink-0">
-                        <span>{t.canvas.customColor}</span>
-                        <input
-                          type="color"
-                          value={effectiveStrokeColor}
-                          onChange={(e) => selectColor(e.target.value)}
-                          aria-label={t.canvas.customColor}
-                          className="w-5 h-5 rounded border-0 cursor-pointer bg-transparent p-0"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Flyout 4: Tool Settings & Outline Protection */}
-              {openFlyout === 'settings' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
-                      Tool Settings · {activeToolLabel}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close settings"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {firstStrokeSelected ? (
-                    <div className="space-y-2.5">
-                      <div>
-                        <div className="flex items-center justify-between text-xs font-bold mb-1">
-                          <span>Line Width (Selected)</span>
-                          <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                            {activeLineWidth}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={36}
-                          value={Math.max(1, Math.min(36, activeLineWidth))}
-                          onChange={(e) => handleLineWidthChange(Number(e.target.value))}
-                          onPointerUp={commitSelectedStyleToHistory}
-                          onKeyUp={commitSelectedStyleToHistory}
-                          className="w-full accent-[#2A9D8F] cursor-pointer"
-                        />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-[#64748B] dark:text-slate-400 mb-1">
-                          Line Style
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700">
-                          {(['solid', 'dashed', 'dotted'] as LineStyle[]).map((style) => (
-                            <button
-                              key={style}
-                              type="button"
-                              onClick={() => handleLineStyleChange(style)}
-                              className={`min-h-[30px] text-xs font-bold rounded-lg capitalize transition-colors cursor-pointer ${
-                                activeLineStyle === style
-                                  ? 'bg-[#2A9D8F] text-white'
-                                  : 'text-[#64748B] dark:text-slate-300 hover:text-[#0F1E36] dark:hover:text-white'
-                              }`}
-                            >
-                              {style}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ) : selectedObject?.kind === 'text' ? (
-                    <div>
-                      <div className="flex items-center justify-between text-xs font-bold mb-1">
-                        <span>Text Size (Selected)</span>
-                        <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                          {selectedObject.fontSize || textSize}px
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={16}
-                        max={72}
-                        value={selectedObject.fontSize || textSize}
-                        onChange={(e) => handleTextSizeChange(Number(e.target.value))}
-                        onPointerUp={commitSelectedStyleToHistory}
-                        onKeyUp={commitSelectedStyleToHistory}
-                        className="w-full accent-[#2A9D8F] cursor-pointer"
-                      />
-                    </div>
-                  ) : tool === 'bucket' ? (
-                    <div>
-                      <div className="flex items-center justify-between text-xs font-bold mb-1">
-                        <span>{t.canvas.tolerance}</span>
-                        <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                          {tolerance}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={10}
-                        max={100}
-                        value={tolerance}
-                        onChange={(e) => setTolerance(Number(e.target.value))}
-                        className="w-full accent-[#E63946] cursor-pointer"
-                      />
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex items-center justify-between text-xs font-bold mb-1">
-                        <span>{t.canvas.brushSize}</span>
-                        <span className="tabular-nums font-mono text-[#64748B] dark:text-slate-400">
-                          {brushSize}px
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={2}
-                        max={48}
-                        value={brushSize}
-                        onChange={(e) => setBrushSize(Number(e.target.value))}
-                        className="w-full accent-[#E63946] cursor-pointer"
-                      />
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5">
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold cursor-pointer select-none">
-                      <span className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                        <span>{t.canvas.keepLines}</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={protectLines}
-                        onChange={(e) => setProtectLines(e.target.checked)}
-                        className="w-4 h-4 accent-[#2A9D8F] rounded cursor-pointer"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold cursor-pointer select-none">
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-[#2A9D8F] shrink-0" />
-                        <span>Lock Background Space</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={lockBackground}
-                        onChange={(e) => setLockBackground(e.target.checked)}
-                        className="w-4 h-4 accent-[#2A9D8F] rounded cursor-pointer"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold cursor-pointer select-none">
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-[#FFB703] shrink-0" />
-                        <span>Lock Colored Areas</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={lockColoredAreas}
-                        onChange={(e) => setLockColoredAreas(e.target.checked)}
-                        className="w-4 h-4 accent-[#2A9D8F] rounded cursor-pointer"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold cursor-pointer select-none">
-                      <span className="flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-[#E63946] shrink-0" />
-                        <span>Lock Shape Fills</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={lockShapeFills}
-                        onChange={(e) => setLockShapeFills(e.target.checked)}
-                        className="w-4 h-4 accent-[#E63946] rounded cursor-pointer"
-                      />
-                    </label>
-                  </div>
-
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
-                    {toolHint}
-                  </p>
-                </div>
-              )}
-
-              {/* Flyout 5: Zoom & Pan Navigation */}
-              {openFlyout === 'view' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
-                      Zoom &amp; Move
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close zoom panel"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      selectTool('pan');
-                      setOpenFlyout(null);
-                    }}
-                    className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                      tool === 'pan'
-                        ? 'bg-[#FFB703] text-[#0F1E36]'
-                        : 'bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <Hand className="w-4 h-4" />
-                    <span>{t.canvas.pan} Canvas</span>
-                  </button>
-
-                  <div className="flex items-center justify-between gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.max(50, z - 25))}
-                      aria-label="Zoom out"
-                      className="flex-1 h-10 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer"
-                    >
-                      <ZoomOut className="w-4 h-4" />
-                    </button>
-                    <span className="w-14 text-center text-xs font-extrabold tabular-nums">
-                      {zoom}%
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setZoom((z) => Math.min(350, z + 25))}
-                      aria-label="Zoom in"
-                      className="flex-1 h-10 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center cursor-pointer"
-                    >
-                      <ZoomIn className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoom(100);
-                      setPan({ x: 0, y: 0 });
-                    }}
-                    className="w-full h-10 rounded-xl border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>{t.canvas.fit} Screen (100%)</span>
-                  </button>
-
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
-                    On mobile, pinch with two fingers anywhere on the sheet to zoom and pan without switching tools.
-                  </p>
-                </div>
-              )}
-
-              {/* Flyout 6: File & Page Actions (Mobile-Accessible) */}
-              {openFlyout === 'file' && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
-                      Page Actions
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlyout(null)}
-                      aria-label="Close page actions"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-[#64748B] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleRequestNewBlankPage}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <FilePlus2 className="w-4 h-4 text-[#2A9D8F]" />
-                    <span>New Blank Page</span>
-                  </button>
-
-                  {onUploadFile && (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5 cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4 text-[#E63946]" />
-                      <span>Open Any PDF / Image</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handlePrintColored}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4 text-[#2A9D8F]" />
-                    <span>{t.canvas.print} Colored Page</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenFlyout(null);
-                      void handleDownloadPdf();
-                    }}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <FileDown className="w-4 h-4 text-[#0F1E36] dark:text-slate-200" />
-                    <span>Download PDF ({paperSize.toUpperCase()})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 text-[#E63946] text-xs font-bold flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>{t.canvas.reset} Sheet</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Loading & Error Overlays */}
-        {loading && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#FAF8F5]/80 dark:bg-[#0B1320]/80">
-            <div className="px-5 py-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 shadow-lg text-sm font-bold text-[#1E293B] dark:text-slate-100">
-              Detecting black outlines &amp; preparing canvas...
-            </div>
-          </div>
-        )}
-
-        {loadError && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
-            <div className="max-w-md px-5 py-4 rounded-xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 shadow-lg text-center">
-              <p className="text-sm font-bold text-[#E63946]">{loadError}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Compact Floating Top-Center Bar for Select / Multi-Select & Interactive Curve/Polygon Drafts */}
-        {/* Full-Stage Canvas Wrapper (full-width centered above bottom dock on mobile; padded clear of left rail on md+) */}
-        <div
-          className={`w-full h-full min-w-0 min-h-0 flex items-center justify-center px-2.5 pt-2 pb-[calc(76px+env(safe-area-inset-bottom))] ${
-            railExpanded
-              ? 'md:pl-[74px] md:pr-5 md:py-4'
-              : 'md:p-4'
-          }`}
-        >
-          <div
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
-              transformOrigin: 'center center',
-            }}
-            className="transition-transform duration-75 ease-out relative inline-block max-w-full max-h-full"
-          >
-            <canvas
-              ref={canvasRef}
-              width={DEFAULT_CANVAS_W}
-              height={DEFAULT_CANVAS_H}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onPointerLeave={() => {
-                if (trimCursorRef.current) {
-                  trimCursorRef.current = null;
-                  redrawOverlay();
+              <span>
+                {activeDraftBanner === 'curve-bend'
+                  ? 'Drag anywhere to bend the curve'
+                  : 'Click points to draw polygon'}
+              </span>
+              <button
+                type="button"
+                onClick={
+                  activeDraftBanner === 'curve-bend' ? commitCurveDraft : commitPolygonDraft
                 }
-              }}
-              onDoubleClick={handleCanvasDoubleClick}
-              className={`block ${
-                hasContextSubBar
-                  ? 'max-h-[calc(100dvh-176px-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-136px)]'
-                  : 'max-h-[calc(100dvh-136px-env(safe-area-inset-bottom))] md:max-h-[calc(100dvh-94px)]'
-              } max-w-full w-auto h-auto bg-white rounded-xl shadow-2xl border-2 border-[#CBD5E1] ${cursorClass}`}
-            />
-
-            {/* Dedicated Editable Vector Layer Overlay (Shapes, Arrows, Groups, Text, Stamps & Selection Box) */}
-            <canvas
-              ref={overlayCanvasRef}
-              width={canvasDims.w}
-              height={canvasDims.h}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full rounded-xl"
-            />
-
-            {/* Floating Quick Actions near Selected Vector Object(s): Merge (2+), Duplicate & Delete */}
-            {actionsAnchor && selectedObjects.length > 0 && (
-              <div
-                data-studio-ui="true"
-                onPointerDown={(e) => e.stopPropagation()}
-                style={{
-                  left: `${Math.max(14, Math.min(86, (actionsAnchor.x / canvasDims.w) * 100))}%`,
-                  top: `${Math.max(8, Math.min(92, (actionsAnchor.y / canvasDims.h) * 100))}%`,
-                }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center gap-1.5"
+                className="h-6 px-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white text-[11px] font-extrabold cursor-pointer"
               >
-                {selectedObjects.length >= 2 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleMergeSelected();
-                    }}
-                    aria-label="Merge selected shapes"
-                    title="Merge selected shapes into one object (Ctrl+G)"
-                    className="h-8 px-2.5 rounded-full bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1 transition-transform hover:scale-105 cursor-pointer whitespace-nowrap"
-                  >
-                    <Combine className="w-3.5 h-3.5" />
-                    <span>Merge</span>
-                  </button>
-                )}
-                {hasSelectedMergedGroup && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleUnmergeSelected();
-                    }}
-                    aria-label="Unmerge selected group"
-                    title="Unmerge merged shapes back into individual shapes (Ctrl+Shift+G)"
-                    className="h-8 px-2.5 rounded-full bg-[#FFB703] hover:bg-[#F59E0B] text-[#0F1E36] text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1 transition-transform hover:scale-105 cursor-pointer whitespace-nowrap"
-                  >
-                    <Ungroup className="w-3.5 h-3.5" />
-                    <span>Unmerge</span>
-                  </button>
-                )}
-                {selectedFillableObjects.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleSelectedFillLock();
-                    }}
-                    aria-label={selectedFillLocked ? 'Unlock shape fill' : 'Lock shape fill'}
-                    title={
-                      selectedFillLocked
-                        ? 'Fill Locked — click to unlock shape fill'
-                        : 'Lock shape fill color'
-                    }
-                    className={`w-8 h-8 rounded-full shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer ${
-                      selectedFillLocked
-                        ? 'bg-[#FFB703] text-[#0F1E36]'
-                        : 'bg-[#0F1E36] hover:bg-[#1E293B] text-white'
-                    }`}
-                  >
-                    {selectedFillLocked ? (
-                      <Lock className="w-3.5 h-3.5" />
-                    ) : (
-                      <Unlock className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDuplicateSelected();
-                  }}
-                  aria-label="Duplicate selected item"
-                  title="Duplicate selected item (Ctrl+D / Cmd+D)"
-                  className="w-8 h-8 rounded-full bg-[#0F1E36] hover:bg-[#1E293B] text-white shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteSelected();
-                  }}
-                  aria-label="Delete selected item"
-                  title="Delete selected item (Delete / Backspace)"
-                  className="w-8 h-8 rounded-full bg-[#E63946] hover:bg-[#C92A37] text-white shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Inline Floating Text Label Editor */}
-            {textDraft && (
-              <form
-                data-studio-ui="true"
-                onPointerDown={(e) => e.stopPropagation()}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  commitTextDraft(textDraft);
-                }}
-                style={{
-                  left: `${Math.max(12, Math.min(88, (textDraft.x / canvasDims.w) * 100))}%`,
-                  top: `${Math.max(8, Math.min(92, (textDraft.y / canvasDims.h) * 100))}%`,
-                }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-30 flex items-center gap-1 p-1 rounded-xl bg-white/95 border-2 border-[#2A9D8F] shadow-xl"
-              >
-                <input
-                  ref={textInputRef}
-                  type="text"
-                  value={textDraft.value}
-                  onChange={(e) =>
-                    setTextDraft((prev) => (prev ? { ...prev, value: e.target.value } : null))
-                  }
-                  placeholder="Type text..."
-                  maxLength={80}
-                  style={{ color }}
-                  className="w-36 sm:w-44 px-2 py-1 text-sm font-extrabold bg-transparent focus:outline-none placeholder:text-slate-400"
-                />
-                <button
-                  type="submit"
-                  aria-label="Add text label"
-                  className="w-7 h-7 rounded-lg bg-[#2A9D8F] hover:bg-[#228579] text-white flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTextDraft(null)}
-                  aria-label="Cancel text label"
-                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-
-        {/* Subtle Auto-Dismissing Lock Protection & Fill Feedback Toast */}
-        {lockNotice && (
-          <div
-            role="status"
-            aria-live="polite"
-            data-studio-ui="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute bottom-[calc(76px+env(safe-area-inset-bottom))] md:bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0F1E36]/95 text-white border border-white/15 shadow-xl backdrop-blur-md text-xs font-bold whitespace-nowrap max-w-[calc(100%-32px)]"
-          >
-            {lockNotice.kind === 'info' ? (
-              <Info className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-            ) : (
-              <Lock className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
-            )}
-            <span className="truncate">{lockNotice.message}</span>
-            {lockNotice.kind !== 'info' && (
+                Finish
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  if (lockNotice.kind === 'background') {
-                    setLockBackground(false);
-                  } else if (lockNotice.kind === 'color') {
-                    setLockColoredAreas(false);
-                  } else if (lockNotice.kind === 'shape-global') {
-                    setLockShapeFills(false);
-                  } else if (lockNotice.kind === 'shape-item' && lockNotice.objectId) {
-                    handleUnlockShapeById(lockNotice.objectId);
-                  }
-                  setLockNotice(null);
+                  clearInteractiveDrafts();
+                  redrawOverlay();
                 }}
-                className="h-6 px-2 rounded-md bg-[#2A9D8F] hover:bg-[#228579] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                className="h-6 px-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer"
               >
-                Unlock
+                Cancel
               </button>
+            </div>
+          )}
+
+          {/* Loading & Error Overlays */}
+          {loading && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#EAF0EE]/85 dark:bg-[#0B1320]/85">
+              <div className="px-5 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-[#D8E2DF] dark:border-slate-700 shadow-lg text-sm font-bold text-[#1E293B] dark:text-slate-100">
+                Preparing your drawing sheet...
+              </div>
+            </div>
+          )}
+
+          {loadError && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+              <div className="max-w-md px-5 py-4 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 shadow-lg text-center">
+                <p className="text-sm font-bold text-[#E63946]">{loadError}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Large Centered White Drawing Sheet */}
+          <div className="w-full h-full min-w-0 min-h-0 flex items-center justify-center p-2.5 sm:p-4 md:p-6">
+            <div
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
+                transformOrigin: 'center center',
+              }}
+              className="transition-transform duration-75 ease-out relative inline-block max-w-full max-h-full"
+            >
+              <canvas
+                ref={canvasRef}
+                width={DEFAULT_CANVAS_W}
+                height={DEFAULT_CANVAS_H}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                onPointerLeave={() => {
+                  if (trimCursorRef.current) {
+                    trimCursorRef.current = null;
+                    redrawOverlay();
+                  }
+                }}
+                onDoubleClick={handleCanvasDoubleClick}
+                className={`block ${
+                  mobileDrawer !== null
+                    ? 'max-h-[calc(100dvh-204px-env(safe-area-inset-bottom))]'
+                    : 'max-h-[calc(100dvh-134px-env(safe-area-inset-bottom))]'
+                } md:max-h-[calc(100dvh-104px)] max-w-full w-auto h-auto bg-white rounded-xl shadow-[0_14px_42px_rgba(15,30,54,0.13)] ring-1 ring-[#D5DFDC] dark:ring-slate-700 ${cursorClass}`}
+              />
+
+              {/* Dedicated Editable Vector Layer Overlay */}
+              <canvas
+                ref={overlayCanvasRef}
+                width={canvasDims.w}
+                height={canvasDims.h}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full rounded-xl"
+              />
+
+              {/* Centered Subtle Pill Hint on Untouched Blank Canvas */}
+              {showBlankCanvasHint && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 z-10">
+                  <div className="px-4 py-2 rounded-full bg-[#F8FAFC]/95 border border-[#E2E8F0] shadow-sm text-xs sm:text-sm font-bold text-[#64748B] text-center">
+                    Pick a tool and a color, then start drawing!
+                  </div>
+                </div>
+              )}
+
+              {/* Floating Quick Actions near Selected Vector Object(s) */}
+              {actionsAnchor && selectedObjects.length > 0 && (
+                <div
+                  data-studio-ui="true"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  style={{
+                    left: `${Math.max(14, Math.min(86, (actionsAnchor.x / canvasDims.w) * 100))}%`,
+                    top: `${Math.max(8, Math.min(92, (actionsAnchor.y / canvasDims.h) * 100))}%`,
+                  }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center gap-1.5"
+                >
+                  {selectedObjects.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleMergeSelected();
+                      }}
+                      aria-label="Merge selected shapes"
+                      title="Merge selected shapes (Ctrl+G)"
+                      className="h-8 px-2.5 rounded-full bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1 transition-transform hover:scale-105 cursor-pointer whitespace-nowrap"
+                    >
+                      <Combine className="w-3.5 h-3.5" />
+                      <span>Merge</span>
+                    </button>
+                  )}
+                  {hasSelectedMergedGroup && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleUnmergeSelected();
+                      }}
+                      aria-label="Unmerge selected group"
+                      title="Unmerge group (Ctrl+Shift+G)"
+                      className="h-8 px-2.5 rounded-full bg-[#FFB703] hover:bg-[#F59E0B] text-[#0F1E36] text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1 transition-transform hover:scale-105 cursor-pointer whitespace-nowrap"
+                    >
+                      <Ungroup className="w-3.5 h-3.5" />
+                      <span>Unmerge</span>
+                    </button>
+                  )}
+                  {selectedFillableObjects.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleSelectedFillLock();
+                      }}
+                      aria-label={selectedFillLocked ? 'Unlock shape fill' : 'Lock shape fill'}
+                      title={
+                        selectedFillLocked
+                          ? 'Fill Locked — click to unlock'
+                          : 'Lock shape fill color'
+                      }
+                      className={`w-8 h-8 rounded-full shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer ${
+                        selectedFillLocked
+                          ? 'bg-[#FFB703] text-[#0F1E36]'
+                          : 'bg-[#0F1E36] hover:bg-[#1E293B] text-white'
+                      }`}
+                    >
+                      {selectedFillLocked ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <Unlock className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDuplicateSelected();
+                    }}
+                    aria-label="Duplicate selected item"
+                    title="Duplicate (Ctrl+D)"
+                    className="w-8 h-8 rounded-full bg-[#0F1E36] hover:bg-[#1E293B] text-white shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteSelected();
+                    }}
+                    aria-label="Delete selected item"
+                    title="Delete (Backspace)"
+                    className="w-8 h-8 rounded-full bg-[#E63946] hover:bg-[#C92A37] text-white shadow-lg border-2 border-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Inline Floating Text Label Editor */}
+              {textDraft && (
+                <form
+                  data-studio-ui="true"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    commitTextDraft(textDraft);
+                  }}
+                  style={{
+                    left: `${Math.max(12, Math.min(88, (textDraft.x / canvasDims.w) * 100))}%`,
+                    top: `${Math.max(8, Math.min(92, (textDraft.y / canvasDims.h) * 100))}%`,
+                  }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 z-30 flex items-center gap-1 p-1 rounded-xl bg-white/95 border-2 border-[#F97316] shadow-xl"
+                >
+                  <input
+                    ref={textInputRef}
+                    type="text"
+                    value={textDraft.value}
+                    onChange={(e) =>
+                      setTextDraft((prev) => (prev ? { ...prev, value: e.target.value } : null))
+                    }
+                    placeholder="Type text..."
+                    maxLength={80}
+                    style={{ color: effectiveStrokeColor }}
+                    className="w-36 sm:w-44 px-2 py-1 text-sm font-extrabold bg-transparent focus:outline-none placeholder:text-slate-400"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Add text label"
+                    className="w-7 h-7 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTextDraft(null)}
+                    aria-label="Cancel text label"
+                    className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+
+          {/* Subtle Auto-Dismissing Feedback Toast */}
+          {lockNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-studio-ui="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0F1E36]/92 text-white border border-white/15 shadow-lg backdrop-blur-md text-xs font-bold whitespace-nowrap max-w-[calc(100%-32px)]"
+            >
+              {lockNotice.kind === 'info' ? (
+                <Info className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
+              )}
+              <span className="truncate">{lockNotice.message}</span>
+              {lockNotice.kind !== 'info' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (lockNotice.kind === 'background') {
+                      setLockBackground(false);
+                    } else if (lockNotice.kind === 'color') {
+                      setLockColoredAreas(false);
+                    } else if (lockNotice.kind === 'shape-global') {
+                      setLockShapeFills(false);
+                    } else if (lockNotice.kind === 'shape-item' && lockNotice.objectId) {
+                      handleUnlockShapeById(lockNotice.objectId);
+                    }
+                    setLockNotice(null);
+                  }}
+                  className="h-6 px-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                >
+                  Unlock
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Compact Floating Zoom Bar at Bottom-Right of Canvas: [ - | Fit | + ] */}
+          <div
+            data-studio-ui="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="no-print absolute bottom-3 right-3 z-20 flex items-center rounded-xl bg-white/95 dark:bg-slate-900/95 text-[#0F1E36] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 shadow-md backdrop-blur-md overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(50, z - 25))}
+              aria-label="Zoom out"
+              title="Zoom out"
+              className="w-8 h-8 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setZoom(100);
+                setPan({ x: 0, y: 0 });
+              }}
+              title="Fit page to screen"
+              className="h-8 px-2.5 border-x border-[#E2E8F0] dark:border-slate-700 text-[11px] font-extrabold tabular-nums hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              {zoom === 100 ? 'Fit' : `${zoom}%`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(350, z + 25))}
+              aria-label="Zoom in"
+              title="Zoom in"
+              className="w-8 h-8 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Always-Visible Right Color & Size Dock (Desktop & Tablet md+) */}
+        <StudioColorDock
+          color={color}
+          brushSize={brushSize}
+          isRainbowActive={tool === 'brush' && brushStyle === 'rainbow'}
+          showNoFill={showNoFillOption}
+          variant="desktop"
+          onSelectColor={selectColor}
+          onBrushSizeChange={handleStudioSizeChange}
+          onBrushSizeCommit={commitSelectedStyleToHistory}
+        />
+
+        {/* Desktop Right-Side Display Ads Rail (only rendered when live AdSense unit is active) */}
+        {Boolean(ADSENSE_CLIENT_ID && resolveAdUnitSlotId('color-online-sidebar')) && (
+          <div
+            data-studio-ui="true"
+            className="no-print hidden 2xl:flex w-[320px] shrink-0 bg-[#F8FAFC] dark:bg-[#0F172A] border-l border-[#D8E2DF] dark:border-slate-800 p-4 flex-col items-center justify-center gap-4 overflow-y-auto"
+          >
+            <AdSlot slotId="color-online-sidebar" format="sidebar" />
+          </div>
+        )}
+      </div>
+
+      {/* Compact Mobile Bottom Tab + Single-Row Horizontal Slider ("Tape") Dock (< 768px, max ~128px) */}
+      <div
+        data-studio-ui="true"
+        className="md:hidden w-full max-w-full overflow-hidden select-none shrink-0 bg-white dark:bg-[#111C2D] border-t border-[#D8E2DF] dark:border-slate-800 z-30 shadow-[0_-4px_16px_rgba(15,30,54,0.06)]"
+      >
+        {/* Single-Row Horizontal Tape Strip (ONLY rendered for active Tools or Colors & Size tab) */}
+        {mobileDrawer !== null && (
+          <div className="w-full min-w-0 border-b border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-[#111C2D]">
+            {mobileDrawer === 'tools' ? (
+              <StudioToolDock
+                activeTool={tool}
+                brushStyle={brushStyle}
+                lineStyle={lineStyle}
+                isShapeActive={isShapeActive}
+                isStampActive={isStampActive}
+                openSubFlyout={
+                  openFlyout === 'shapes' || openFlyout === 'stamps' ? openFlyout : null
+                }
+                vectorCount={vectorObjects.length}
+                shapeGroups={SHAPE_GROUPS}
+                shapeLabels={shapeLabels}
+                variant="mobile"
+                onSelectBrushStyle={(style) => {
+                  selectBrushStyleTool(style);
+                }}
+                onSelectTool={(nextTool) => {
+                  selectTool(nextTool as ToolMode);
+                }}
+                onToggleSubFlyout={(panel) => setOpenFlyout(panel)}
+                onLineStyleChange={handleLineStyleChange}
+                onCollapse={() => {
+                  setOpenFlyout(null);
+                  setMobileDrawer(null);
+                }}
+              />
+            ) : (
+              <StudioColorDock
+                color={color}
+                brushSize={brushSize}
+                isRainbowActive={tool === 'brush' && brushStyle === 'rainbow'}
+                showNoFill={showNoFillOption}
+                variant="mobile"
+                onSelectColor={selectColor}
+                onBrushSizeChange={handleStudioSizeChange}
+                onBrushSizeCommit={commitSelectedStyleToHistory}
+                onCollapse={() => setMobileDrawer(null)}
+              />
             )}
           </div>
         )}
 
-        {/* Quiet Floating Active Tool & Zoom Indicator (sits cleanly above mobile bottom dock, bottom-right on desktop) */}
-        <button
-          type="button"
-          data-studio-ui="true"
-          onClick={() => {
-            setZoom(100);
-            setPan({ x: 0, y: 0 });
-          }}
-          title="Reset zoom to fit screen"
-          className="no-print absolute bottom-[calc(72px+env(safe-area-inset-bottom))] right-2.5 md:bottom-3 md:right-3 z-20 px-2 py-1 md:px-2.5 md:py-1.5 rounded-xl bg-[#0F1E36]/85 text-white text-[10px] md:text-[11px] font-bold tabular-nums backdrop-blur-md border border-white/10 hover:bg-[#0F1E36] transition-colors cursor-pointer flex items-center gap-1.5"
-        >
-          <span>{activeToolLabel}</span>
-          <span aria-hidden="true" className="opacity-50">
-            ·
-          </span>
-          <span>{zoom}%</span>
-        </button>
-
-        {/* Compact Right-Edge Toggle Tab to Expand Coloring Pages Panel */}
-        {availableSheets.length > 0 && !pagesPanelOpen && (
+        {/* Compact 5-Tab Bottom Bar (44px+ touch targets, single row) */}
+        <div className="px-1.5 pt-1 pb-[calc(6px+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1">
+          {/* 1) Tools Tab */}
           <button
             type="button"
-            data-studio-ui="true"
-            onClick={() => setPagesPanelOpen(true)}
-            aria-label="Open Coloring Pages panel"
-            title="Open Coloring Pages panel"
-            className="hidden lg:flex absolute right-0 top-1/2 -translate-y-1/2 z-20 pl-2 pr-1.5 py-3 rounded-l-xl bg-[#0F1E36]/95 hover:bg-[#192D4E] text-white border border-r-0 border-white/15 shadow-xl flex-col items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={() => {
+              setOpenFlyout(null);
+              setMobileDrawer((prev) => (prev === 'tools' ? null : 'tools'));
+            }}
+            aria-expanded={mobileDrawer === 'tools'}
+            className={`min-h-[46px] px-1 rounded-xl border text-[10px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              mobileDrawer === 'tools'
+                ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#0F1E36] dark:text-slate-100'
+            }`}
           >
-            <PanelRightOpen className="w-4 h-4 text-[#FFB703]" />
-            <span className="text-[10px] font-extrabold tracking-wide [writing-mode:vertical-rl] rotate-180">
-              Pages
-            </span>
+            <Wrench className="w-4 h-4 text-[#F97316] shrink-0" />
+            <span className="truncate max-w-full leading-none">{activeToolLabel}</span>
           </button>
-        )}
+
+          {/* 2) Colors & Size Tab */}
+          <button
+            type="button"
+            onClick={() => {
+              setOpenFlyout(null);
+              setMobileDrawer((prev) => (prev === 'colors' ? null : 'colors'));
+            }}
+            aria-expanded={mobileDrawer === 'colors'}
+            className={`min-h-[46px] px-1 rounded-xl border text-[10px] font-extrabold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              mobileDrawer === 'colors'
+                ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#0F1E36] dark:text-slate-100'
+            }`}
+          >
+            <span className="flex items-center gap-1">
+              <span
+                className="w-4 h-4 rounded-full border border-black/20 shrink-0"
+                style={{
+                  background:
+                    tool === 'brush' && brushStyle === 'rainbow'
+                      ? 'conic-gradient(#EF4444, #FACC15, #22C55E, #3B82F6, #A855F7, #EF4444)'
+                      : color === 'transparent'
+                      ? '#FFFFFF'
+                      : color,
+                }}
+              />
+            </span>
+            <span className="tabular-nums leading-none">{brushSize}px</span>
+          </button>
+
+          {/* 3) Mirror Direct 1-Tap Toggle */}
+          <button
+            type="button"
+            onClick={() => setMirrorMode((m) => !m)}
+            aria-pressed={mirrorMode}
+            aria-label="Toggle Mirror symmetry"
+            title="Mirror symmetry"
+            className={`min-h-[46px] px-1 rounded-xl border text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              mirrorMode
+                ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#475569] dark:text-slate-300'
+            }`}
+          >
+            <FlipHorizontal2 className="w-4 h-4 shrink-0" />
+            <span className="leading-none">Mirror</span>
+          </button>
+
+          {/* 4) Stay Inside Lines Direct 1-Tap Shield Toggle */}
+          <button
+            type="button"
+            onClick={() => setStayInsideLines((v) => !v)}
+            aria-pressed={stayInsideLines}
+            aria-label="Toggle Stay Inside Lines"
+            title="Stay Inside Lines"
+            className={`min-h-[46px] px-1 rounded-xl border text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              stayInsideLines
+                ? 'border-[#2A9D8F] bg-[#ECFDF5] text-[#0F766E] dark:bg-teal-500/20 dark:text-teal-300'
+                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#475569] dark:text-slate-300'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span className="leading-none">Lines</span>
+          </button>
+
+          {/* 5) Pages Picker Tab */}
+          <button
+            type="button"
+            disabled={availableSheets.length === 0}
+            onClick={() => {
+              setOpenFlyout(null);
+              setPagesPanelOpen(true);
+            }}
+            aria-label={`Browse ${availableSheets.length} Coloring Pages`}
+            title="Coloring Pages"
+            className="min-h-[46px] px-1 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#0F1E36] dark:text-slate-100 text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 disabled:opacity-40 cursor-pointer"
+          >
+            <LayoutGrid className="w-4 h-4 text-[#F97316] shrink-0" />
+            <span className="leading-none">Pages</span>
+          </button>
+        </div>
       </div>
 
-      {/* Collapsible Right-Side Coloring Pages Panel (Desktop Docked Sidebar) */}
-      {availableSheets.length > 0 && pagesPanelOpen && (
-        <div className="hidden lg:flex w-[276px] xl:w-[300px] shrink-0 h-full">
-          <StudioPagesPanel
-            sheets={availableSheets}
-            activeSheetId={sheet.id}
-            isBlankCanvas={isBlankCanvas}
-            locale={locale}
-            t={t}
-            onSelectSheet={handleRequestSelectSheet}
-            onSelectBlankCanvas={handleRequestNewBlankPage}
-            onClose={() => setPagesPanelOpen(false)}
-          />
-        </div>
-      )}
-
-      {/* Mobile & Tablet Slide-Over Coloring Pages Drawer */}
+      {/* Coloring Pages Modal (Collapsed by Default, Opened via "Pages (N)" Button) */}
       {availableSheets.length > 0 && pagesPanelOpen && (
         <div
           data-studio-ui="true"
-          className="fixed inset-0 z-40 lg:hidden flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Browse Coloring Pages"
+          className="fixed inset-0 z-50 bg-[#0F1E36]/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-5"
+          onClick={() => setPagesPanelOpen(false)}
         >
-          <button
-            type="button"
-            aria-label="Close Coloring Pages drawer"
-            onClick={() => setPagesPanelOpen(false)}
-            className="flex-1 bg-[#0F1E36]/60 backdrop-blur-[1px] cursor-pointer"
-          />
-          <div className="w-[min(86vw,320px)] h-full shadow-2xl">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl h-[min(88dvh,760px)]"
+          >
             <StudioPagesPanel
               sheets={availableSheets}
               activeSheetId={sheet.id}
               isBlankCanvas={isBlankCanvas}
               locale={locale}
               t={t}
+              variant="modal"
               onSelectSheet={handleRequestSelectSheet}
               onSelectBlankCanvas={handleRequestNewBlankPage}
               onClose={() => setPagesPanelOpen(false)}
@@ -4907,22 +3769,11 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         </div>
       )}
 
-      {/* Desktop Right-Side Display Ads Rail (only rendered when live AdSense unit is active) */}
-      {Boolean(ADSENSE_CLIENT_ID && resolveAdUnitSlotId('color-online-sidebar')) && (
-        <div
-          data-studio-ui="true"
-          className="no-print hidden xl:flex w-[320px] shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-l border-[#CBD5E1] dark:border-slate-800 p-4 flex-col items-center justify-center gap-4 overflow-y-auto"
-        >
-          <AdSlot slotId="color-online-sidebar" format="sidebar" />
-        </div>
-      )}
-      </div>
-
       {/* Mobile & Tablet Bottom Display Ad Bar (only rendered when live AdSense unit is active) */}
       {Boolean(ADSENSE_CLIENT_ID && resolveAdUnitSlotId('color-online-bottom')) && (
         <div
           data-studio-ui="true"
-          className="no-print lg:hidden shrink-0 bg-[#FAF8F5] dark:bg-[#0F172A] border-t border-[#CBD5E1] dark:border-slate-800 px-3 py-2"
+          className="no-print lg:hidden shrink-0 bg-[#F8FAFC] dark:bg-[#0F172A] border-t border-[#CBD5E1] dark:border-slate-800 px-3 py-2"
         >
           <AdSlot slotId="color-online-bottom" format="compact" />
         </div>
@@ -4959,19 +3810,19 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingSwitch(null)}
-                className="h-9 px-3.5 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#1E293B] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#1E293B] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmPendingSwitch}
-                className="h-9 px-3.5 rounded-lg bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="h-9 px-3.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 {pendingSwitch.kind === 'blank' ? (
                   <>
                     <FilePlus2 className="w-3.5 h-3.5" />
-                    <span>New Blank Page</span>
+                    <span>New Blank</span>
                   </>
                 ) : (
                   <span>Load Page</span>

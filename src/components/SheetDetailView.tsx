@@ -7,6 +7,7 @@ import {
   Download,
   Printer,
   Paintbrush,
+  Pencil,
   Plus,
   Check,
   Link2,
@@ -19,7 +20,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { ColoringSheet, Locale, PaperSize } from '../types';
+import { ColoringSheet, Locale, PaperSize, SheetPersonalization } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
 import { slugify } from '../data/catalog-store';
@@ -27,8 +28,10 @@ import { getSheetEditorialData } from '../data/sheet-editorial';
 import { renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 import { generateColoringPdfBytes } from '../utils/pdf-generator';
 import { stampPdfBytesWithDomain } from '../utils/print-brand';
+import { hasActivePersonalization } from '../utils/personalize-sheet';
 import { SheetCard } from './SheetCard';
 import { AdSlot } from './AdSlot';
+import { MakeItYoursModal } from './MakeItYoursModal';
 
 interface SheetDetailViewProps {
   sheet: ColoringSheet;
@@ -40,10 +43,15 @@ interface SheetDetailViewProps {
   paperSize: PaperSize;
   inPrintSet: boolean;
   printSetIds: Set<string>;
+  savedPersonalization?: SheetPersonalization;
   onChangePaperSize: (size: PaperSize) => void;
   onNavigate: (path: string) => void;
   onOpenSheet: (sheet: ColoringSheet) => void;
   onTogglePrintSet: (sheet: ColoringSheet) => void;
+  onSavePersonalizedToPrintSet?: (
+    sheet: ColoringSheet,
+    personalization: SheetPersonalization
+  ) => void;
   onColorOnline: (sheet: ColoringSheet) => void;
 }
 
@@ -57,10 +65,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   paperSize,
   inPrintSet,
   printSetIds,
+  savedPersonalization,
   onChangePaperSize,
   onNavigate,
   onOpenSheet,
   onTogglePrintSet,
+  onSavePersonalizedToPrintSet,
   onColorOnline,
 }) => {
   const title = getText(sheet.title, locale);
@@ -75,9 +85,11 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
   const [copiedSwatchHex, setCopiedSwatchHex] = useState<string | null>(null);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [makeItYoursOpen, setMakeItYoursOpen] = useState(false);
 
   useEffect(() => {
     setLightboxOpen(false);
+    setMakeItYoursOpen(false);
   }, [sheet.id]);
 
   useEffect(() => {
@@ -548,6 +560,32 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                   </>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setMakeItYoursOpen(true)}
+                className="w-full h-11 px-4 rounded-xl border-2 border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7] dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:border-amber-400/70 text-[#92400E] dark:text-amber-200 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Pencil className="w-4 h-4 text-[#D97706] dark:text-amber-300 shrink-0" />
+                <span>Make It Yours (Add Name / Title)</span>
+              </button>
+              {hasActivePersonalization(savedPersonalization) && (
+                <p className="text-[11px] font-semibold text-[#0F766E] dark:text-teal-300 text-center">
+                  Personalized version saved in Print Set
+                </p>
+              )}
+            </div>
+
+            {/* Mobile Entry Point for Make It Yours (keeps fixed bottom bar uncluttered) */}
+            <div className="md:hidden">
+              <button
+                type="button"
+                onClick={() => setMakeItYoursOpen(true)}
+                className="w-full h-11 px-4 rounded-xl border-2 border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7] dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:border-amber-400/70 text-[#92400E] dark:text-amber-200 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Pencil className="w-4 h-4 text-[#D97706] dark:text-amber-300 shrink-0" />
+                <span>Make It Yours (Add Name / Title)</span>
+              </button>
             </div>
 
             {/* Sheet Specifications Box */}
@@ -967,6 +1005,24 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
           </div>
         </div>
       )}
+      {/* Make It Yours (Personalize / Add Title) Modal */}
+      <MakeItYoursModal
+        open={makeItYoursOpen}
+        sheet={sheet}
+        sheetTitle={title}
+        paperSize={paperSize}
+        inPrintSet={inPrintSet}
+        savedPersonalization={savedPersonalization}
+        onChangePaperSize={onChangePaperSize}
+        onSaveToPrintSet={(targetSheet, personalization) => {
+          if (onSavePersonalizedToPrintSet) {
+            onSavePersonalizedToPrintSet(targetSheet, personalization);
+          } else if (!inPrintSet) {
+            onTogglePrintSet(targetSheet);
+          }
+        }}
+        onClose={() => setMakeItYoursOpen(false)}
+      />
     </main>
   );
 };

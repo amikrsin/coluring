@@ -1,15 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown, ChevronDown, Layers, Loader2 } from 'lucide-react';
-import { ColoringSheet, Locale, PaperSize } from '../types';
+import { ColoringSheet, Locale, PaperSize, SheetPersonalization } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
 import { renderPdfPageToCanvas, renderPdfThumbnailDataUrl } from '../utils/pdf-canvas';
 import { CombinedPdfPageInput, generateCombinedPdfBytes } from '../utils/pdf-generator';
 import { stampPdfBytesWithDomain } from '../utils/print-brand';
+import {
+  downloadPersonalizedSheetPdf,
+  exportCombinedPrintSetPdfBytes,
+  hasActivePersonalization,
+} from '../utils/personalize-sheet';
 
 interface FloatingPrintSetBarProps {
   sheets: ColoringSheet[];
+  personalizations?: Record<string, SheetPersonalization>;
   locale: Locale;
   t: TranslationDictionary;
   paperSize: PaperSize;
@@ -30,6 +36,7 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 
 export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
   sheets,
+  personalizations = {},
   locale,
   t,
   paperSize,
@@ -74,6 +81,38 @@ export const FloatingPrintSetBar: React.FC<FloatingPrintSetBarProps> = ({
     setBuildingPdf(true);
 
     try {
+      const anyPersonalized = sheets.some((s) =>
+        hasActivePersonalization(personalizations[s.id])
+      );
+
+      // Personalized single sheet: export exact 300 DPI personalized PDF
+      if (sheets.length === 1 && anyPersonalized) {
+        const custom = personalizations[sheets[0].id];
+        if (custom) {
+          await downloadPersonalizedSheetPdf(sheets[0], paperSize, custom);
+          return;
+        }
+      }
+
+      // Personalized multi-page set: build bundled 300 DPI PDF preserving all custom titles/lines/styles
+      if (anyPersonalized) {
+        const pdfBytes = await exportCombinedPrintSetPdfBytes(
+          sheets,
+          paperSize,
+          personalizations
+        );
+        const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `clorzilla-print-set-${sheets.length}-pages-${paperSize}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        return;
+      }
+
       // Single direct PDF sheet: stamp clorzilla.com footer cleanly before download
       if (sheets.length === 1 && sheets[0].sourcePdfUrl) {
         const fileName = `clorzilla-${sheets[0].id}-${paperSize}.pdf`;

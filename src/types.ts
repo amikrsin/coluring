@@ -2,6 +2,14 @@ export type Locale = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'it' | 'nl' | 'pl';
 
 export type PaperSize = 'a4' | 'letter';
 
+export type PersonalizeLetterStyle = 'bubble' | 'tracing' | 'solid' | 'fancy';
+
+export interface SheetPersonalization {
+  topTitle: string;
+  bottomLine: string;
+  letterStyle: PersonalizeLetterStyle;
+}
+
 export type ThemeMode = 'light' | 'dark';
 
 export type CategoryId =
