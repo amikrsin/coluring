@@ -27,22 +27,32 @@ import {
   Wrench,
   Sparkles,
   MoreHorizontal,
+  Eye,
+  EyeOff,
+  RotateCcw,
 } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
 import {
+  FillMode,
+  GRADIENT_PRESETS,
+  GradientFillConfig,
+  buildCssGradient,
   buildEnclosedRegionMaskCanvas,
   buildInkMask,
-  reapplyInkLines,
   scanlineFloodFillWithLocks,
+  scanlineGradientFloodFillWithLocks,
+  stripNeutralInkFromPaintBase,
 } from '../utils/flood-fill';
 import {
   BrushStyle,
+  LINE_COLOR_PRESETS,
   advanceRainbowHue,
   buildInkOverlayCanvas,
   drawTexturedBrushDab,
   drawTexturedBrushSegment,
+  renderTintedLineOverlayCanvas,
 } from '../utils/brush-engine';
 import { renderPdfPageToCanvas } from '../utils/pdf-canvas';
 import {
@@ -126,7 +136,7 @@ type WorksheetTool =
   | 'stamp-check'
   | 'stamp-cross';
 type LineStyle = VectorLineStyle;
-type FlyoutPanel = 'shapes' | 'stamps' | 'save' | 'more' | null;
+type FlyoutPanel = 'shapes' | 'stamps' | 'save' | 'more' | 'fill' | 'lines' | null;
 type MobileDrawerTab = 'tools' | 'colors' | null;
 
 interface HistoryEntry {
@@ -360,6 +370,7 @@ function updateVectorStyleDeep(
   }
   if (patch.clearFill && !next.fillLocked) {
     delete next.fill;
+    delete next.fillGradient;
   }
   if (patch.lineStyle !== undefined && obj.kind !== 'text' && obj.kind !== 'stamp') {
     next.lineStyle = patch.lineStyle;
@@ -396,6 +407,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   onSelectSheet,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lineArtCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
@@ -469,9 +481,22 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   const [tool, setTool] = useState<ToolMode>(sheet.isBlankCanvas ? 'brush' : 'bucket');
   const [openFlyout, setOpenFlyout] = useState<FlyoutPanel>(null);
 
+  const [fillMode, setFillMode] = useState<FillMode>('solid');
+  const [gradientConfig, setGradientConfig] = useState<GradientFillConfig>({
+    color1: GRADIENT_PRESETS[0].color1,
+    color2: GRADIENT_PRESETS[0].color2,
+    midStops: GRADIENT_PRESETS[0].midStops,
+    direction: 'vertical',
+    presetId: GRADIENT_PRESETS[0].id,
+  });
+  const [activeGradientStop, setActiveGradientStop] = useState<1 | 2>(1);
+
   const [brushStyle, setBrushStyle] = useState<BrushStyle>('soft');
   const [mirrorMode, setMirrorMode] = useState<boolean>(false);
   const [stayInsideLines, setStayInsideLines] = useState<boolean>(!Boolean(sheet.isBlankCanvas));
+  const [showLines, setShowLines] = useState<boolean>(true);
+  const [lineColor, setLineColor] = useState<string>('#000000');
+  const [lineArtVersion, setLineArtVersion] = useState<number>(0);
   const [lineStyle, setLineStyle] = useState<LineStyle>('solid');
   const [color, setColor] = useState<string>('#E63946');
   const [brushSize, setBrushSize] = useState<number>(12);
@@ -581,16 +606,9 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         ctx.globalAlpha = 1;
       }
       ctx.drawImage(strokeSource, 0, 0);
-
-      // Keep crisp black coloring outlines cleanly on top in real time
-      if (protectLines && inkOverlayCanvasRef.current) {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1;
-        ctx.drawImage(inkOverlayCanvasRef.current, 0, 0);
-      }
       ctx.restore();
     },
-    [brushStyle, protectLines]
+    [brushStyle]
   );
 
   const redrawOverlay = useCallback(() => {
@@ -725,6 +743,13 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     redrawOverlay();
   }, [selectedIds, redrawOverlay]);
 
+  // Non-destructively render the tinted line-art overlay whenever sheet dimensions or lineColor change
+  useEffect(() => {
+    const lineCanvas = lineArtCanvasRef.current;
+    if (!lineCanvas) return;
+    renderTintedLineOverlayCanvas(lineCanvas, inkOverlayCanvasRef.current, lineColor);
+  }, [canvasDims, lineColor, lineArtVersion]);
+
   useEffect(() => {
     if (textDraft) {
       // Focus the inline text editor immediately when opened
@@ -845,6 +870,9 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         previousDrawToolRef.current = { tool: next, brushStyle };
       }
       setTool(next);
+      if (next !== 'bucket') {
+        setOpenFlyout((prev) => (prev === 'fill' ? null : prev));
+      }
       trimCursorRef.current = null;
       snapGuidesRef.current = null;
       marqueeRef.current = null;
@@ -903,6 +931,15 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       const normalized = hex.toUpperCase();
       setColor(normalized);
       lastSolidColorRef.current = normalized;
+      if (tool === 'bucket' && fillMode === 'gradient') {
+        setGradientConfig((prev) => ({
+          ...prev,
+          color1: activeGradientStop === 1 ? normalized : prev.color1,
+          color2: activeGradientStop === 2 ? normalized : prev.color2,
+          midStops: undefined,
+          presetId: undefined,
+        }));
+      }
       if (selectedIdsRef.current.length > 0) {
         const selSet = new Set(selectedIdsRef.current);
         const updated = vectorObjectsRef.current.map((obj) =>
@@ -914,7 +951,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         selectTool('brush');
       }
     },
-    [tool, selectTool, commitVectors]
+    [tool, fillMode, activeGradientStop, selectTool, commitVectors]
   );
 
   const handleLineStyleChange = useCallback(
@@ -1224,15 +1261,23 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     const finalizeCanvasImage = (w: number, h: number) => {
       setCanvasDims({ w, h });
       const initialData = ctx.getImageData(0, 0, w, h);
-      baseImageRef.current = new ImageData(
-        new Uint8ClampedArray(initialData.data),
-        w,
-        h
-      );
       const mask = buildInkMask(initialData);
       inkMaskRef.current = mask;
       inkOverlayCanvasRef.current = buildInkOverlayCanvas(mask, w, h);
       brushClipMaskCanvasRef.current = null;
+
+      // Separate neutral dark outlines onto the non-destructive top line-art layer so changing
+      // line color or hiding lines never leaves dark halos or breaks flood-fill boundary detection.
+      const paintBase = stripNeutralInkFromPaintBase(initialData, mask);
+      ctx.putImageData(paintBase, 0, 0);
+      baseImageRef.current = new ImageData(
+        new Uint8ClampedArray(paintBase.data),
+        w,
+        h
+      );
+
+      setShowLines(true);
+      setLineArtVersion((v) => v + 1);
 
       // Default "Stay Inside Lines" ON and Fill (Paint Bucket) active for coloring pages;
       // Default Brush active and Stay Inside Lines OFF for blank drawing canvases
@@ -1247,7 +1292,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
       historyRef.current = [
         {
-          imageData: new ImageData(new Uint8ClampedArray(initialData.data), w, h),
+          imageData: new ImageData(new Uint8ClampedArray(paintBase.data), w, h),
           vectors: [],
         },
       ];
@@ -1579,7 +1624,10 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
     if (
       openFlyout !== null &&
-      (openFlyout === 'save' || openFlyout === 'more' || window.innerWidth >= 768)
+      (openFlyout === 'save' ||
+        openFlyout === 'more' ||
+        openFlyout === 'fill' ||
+        window.innerWidth >= 768)
     ) {
       setOpenFlyout(null);
     }
@@ -1715,8 +1763,13 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // Auto-close floating top menus / desktop popovers immediately on canvas touch
-    if (openFlyout === 'save' || openFlyout === 'more') {
+    // Auto-close floating top menus / fill / lines & desktop popovers immediately on canvas touch
+    if (
+      openFlyout === 'save' ||
+      openFlyout === 'more' ||
+      openFlyout === 'fill' ||
+      openFlyout === 'lines'
+    ) {
       setOpenFlyout(null);
     } else if (
       openFlyout !== null &&
@@ -1763,6 +1816,19 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       let g = basePx[1];
       let b = basePx[2];
 
+      if (showLines && lineArtCanvasRef.current) {
+        const lCtx = lineArtCanvasRef.current.getContext('2d', { willReadFrequently: true });
+        if (lCtx) {
+          const linePx = lCtx.getImageData(sx, sy, 1, 1).data;
+          if (linePx[3] > 20) {
+            const a = linePx[3] / 255;
+            r = linePx[0] * a + r * (1 - a);
+            g = linePx[1] * a + g * (1 - a);
+            b = linePx[2] * a + b * (1 - a);
+          }
+        }
+      }
+
       const overlay = overlayCanvasRef.current;
       if (overlay) {
         const oCtx = overlay.getContext('2d', { willReadFrequently: true });
@@ -1779,8 +1845,17 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
 
       const sampledHex = rgbToHex(r, g, b);
       selectColor(sampledHex);
-      showLockNotice('info', `Picked color ${sampledHex}`);
       const prev = previousDrawToolRef.current;
+      if (prev.tool === 'bucket' && fillMode === 'gradient') {
+        setGradientConfig((curr) => ({
+          ...curr,
+          color1: activeGradientStop === 1 ? sampledHex : curr.color1,
+          color2: activeGradientStop === 2 ? sampledHex : curr.color2,
+          midStops: undefined,
+          presetId: undefined,
+        }));
+      }
+      showLockNotice('info', `Picked color ${sampledHex}`);
       if (prev.tool === 'brush') {
         setBrushStyle(prev.brushStyle);
         setTool('brush');
@@ -2064,13 +2139,21 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     }
 
     if (tool === 'bucket') {
-      // 1. Attach fill directly to the topmost closed vector shape (or merged shape) first,
+      const activeGradient = fillMode === 'gradient' ? gradientConfig : undefined;
+
+      // 1. Attach fill (solid or gradient) directly to the topmost closed vector shape (or merged shape) first,
       //    so fills stay locked to the shape on move/resize/rotate/duplicate with zero border gap.
       //    Respects both global Shape Fill Lock, per-shape fillLocked, and Colour Locking.
-      const vectorFillResult = fillVectorAtPoint(vectorObjectsRef.current, pt, color, {
-        lockShapeFills,
-        lockColoredAreas,
-      });
+      const vectorFillResult = fillVectorAtPoint(
+        vectorObjectsRef.current,
+        pt,
+        color,
+        {
+          lockShapeFills,
+          lockColoredAreas,
+        },
+        activeGradient
+      );
       if (vectorFillResult.hit) {
         if (vectorFillResult.lockedReason === 'shape-locked') {
           if (lockShapeFills) {
@@ -2103,19 +2186,35 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         canvas.height
       );
       const rasterFillHex = color === 'transparent' ? '#FFFFFF' : color;
-      const fillStatus = scanlineFloodFillWithLocks(
-        imgData,
-        pt.x,
-        pt.y,
-        rasterFillHex,
-        tolerance,
-        protectLines ? inkMaskRef.current : null,
-        vectorMask,
-        {
-          lockBackground,
-          lockColoredAreas,
-        }
-      );
+      const fillStatus = activeGradient
+        ? scanlineGradientFloodFillWithLocks(
+            imgData,
+            pt.x,
+            pt.y,
+            activeGradient,
+            tolerance,
+            protectLines ? inkMaskRef.current : null,
+            vectorMask,
+            {
+              lockBackground,
+              lockColoredAreas,
+              skipReapplyInk: true,
+            }
+          )
+        : scanlineFloodFillWithLocks(
+            imgData,
+            pt.x,
+            pt.y,
+            rasterFillHex,
+            tolerance,
+            protectLines ? inkMaskRef.current : null,
+            vectorMask,
+            {
+              lockBackground,
+              lockColoredAreas,
+              skipReapplyInk: true,
+            }
+          );
       if (fillStatus === 'locked-background') {
         showLockNotice('background', 'Background is locked to prevent accidental fills');
         return;
@@ -2255,10 +2354,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         ctx.fill();
       }
       ctx.restore();
-
-      if (protectLines && inkOverlayCanvasRef.current) {
-        ctx.drawImage(inkOverlayCanvasRef.current, 0, 0);
-      }
     }
   };
 
@@ -2554,9 +2649,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
         ctx.stroke();
       }
       ctx.restore();
-      if (protectLines && inkOverlayCanvasRef.current) {
-        ctx.drawImage(inkOverlayCanvasRef.current, 0, 0);
-      }
       lastPtRef.current = rawPt;
     }
   };
@@ -2659,10 +2751,6 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
       if (!ctx) return;
 
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      if (protectLines && inkMaskRef.current) {
-        reapplyInkLines(imgData, inkMaskRef.current);
-        ctx.putImageData(imgData, 0, 0);
-      }
       pushSnapshot(imgData);
     }
   };
@@ -2674,7 +2762,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     setZoom((z) => Math.max(50, Math.min(350, z + delta)));
   };
 
-  // Composite coloring canvas + editable vector overlay cleanly for Save JPG, Print, and PDF
+  // Composite coloring canvas + tinted top line-art layer + editable vector overlay for PNG, JPG, Print, and PDF
   const createCompositedCanvas = useCallback((): HTMLCanvasElement | null => {
     const base = canvasRef.current;
     if (!base) return null;
@@ -2684,11 +2772,30 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     const ctx = out.getContext('2d');
     if (!ctx) return base;
     ctx.drawImage(base, 0, 0);
+    if (showLines && lineArtCanvasRef.current) {
+      ctx.drawImage(lineArtCanvasRef.current, 0, 0);
+    }
     for (const obj of vectorObjectsRef.current) {
       drawWorksheetVectorObject(ctx, obj);
     }
     return out;
-  }, []);
+  }, [showLines]);
+
+  const safeExportSheetId =
+    sheet.id.replace(/[^a-z0-9_-]/gi, '-').replace(/-+/g, '-').slice(0, 64) || 'sheet';
+
+  const handleSavePng = () => {
+    const composite = createCompositedCanvas();
+    if (!composite) return;
+    const link = document.createElement('a');
+    link.download = isBlankCanvas
+      ? `clorzilla-blank-drawing.png`
+      : `clorzilla-${safeExportSheetId}-colored.png`;
+    link.href = createBrandedCanvasImageDataUrl(composite, 'image/png');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
 
   const handleSaveJpg = () => {
     const composite = createCompositedCanvas();
@@ -2696,7 +2803,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     const link = document.createElement('a');
     link.download = isBlankCanvas
       ? `clorzilla-blank-drawing.jpg`
-      : `clorzilla-${sheet.id}-colored.jpg`;
+      : `clorzilla-${safeExportSheetId}-colored.jpg`;
     link.href = createBrandedCanvasImageDataUrl(composite, 'image/jpeg', 0.94);
     document.body.appendChild(link);
     link.click();
@@ -2704,7 +2811,11 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
   };
 
   const handleDownloadPdf = async () => {
-    const hasEdits = historyIndexRef.current > 0 || vectorObjectsRef.current.length > 0;
+    const hasLineEdits = !showLines || lineColor.toUpperCase() !== '#000000';
+    const hasEdits =
+      historyIndexRef.current > 0 ||
+      vectorObjectsRef.current.length > 0 ||
+      hasLineEdits;
     if (hasEdits || sheet.uploadedFile || isBlankCanvas) {
       const composite = createCompositedCanvas();
       if (composite) {
@@ -2713,7 +2824,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           paperSize,
           isBlankCanvas
             ? `clorzilla-blank-drawing-${paperSize}.pdf`
-            : `clorzilla-${sheet.id}-${paperSize}.pdf`
+            : `clorzilla-${safeExportSheetId}-${paperSize}.pdf`
         );
         return;
       }
@@ -2721,7 +2832,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     if (!sheet.uploadedFile) {
       await downloadBrandedPdf(
         sheet.pdfUrls[paperSize],
-        `clorzilla-${sheet.id}-${paperSize}.pdf`
+        `clorzilla-${safeExportSheetId}-${paperSize}.pdf`
       );
     }
   };
@@ -2866,6 +2977,186 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
     }
     handleLineWidthChange(nextSize, false);
   };
+
+  const isCustomLineColor = lineColor.toUpperCase() !== '#000000';
+
+  const handleSelectLineColor = (hex: string) => {
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+    setLineColor(hex.toUpperCase());
+    if (!showLines) {
+      setShowLines(true);
+    }
+  };
+
+  const handleResetLineColor = () => {
+    setLineColor('#000000');
+    setShowLines(true);
+  };
+
+  const renderLinesPopover = (placement: 'desktop' | 'mobile') => (
+    <div
+      data-studio-ui="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      className={
+        placement === 'desktop'
+          ? 'absolute right-0 top-[calc(100%+8px)] w-64 p-3 rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl z-40 space-y-2.5'
+          : `md:hidden fixed right-2 ${
+              mobileDrawer !== null
+                ? 'bottom-[calc(128px+env(safe-area-inset-bottom))]'
+                : 'bottom-[calc(64px+env(safe-area-inset-bottom))]'
+            } w-[min(276px,calc(100vw-16px))] p-3 rounded-2xl bg-white dark:bg-[#111C2D] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl z-40 space-y-2.5`
+      }
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span
+            className="w-3.5 h-3.5 rounded-full border border-black/20 dark:border-white/25 shrink-0"
+            style={{ backgroundColor: showLines ? lineColor : 'transparent' }}
+          />
+          <span className="text-xs font-extrabold text-[#0F1E36] dark:text-white">
+            Lines Settings
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpenFlyout(null)}
+          aria-label="Close lines settings"
+          className="w-6 h-6 rounded-lg bg-[#F1F5F9] dark:bg-slate-800 text-[#64748B] hover:text-[#0F1E36] dark:hover:text-white flex items-center justify-center cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Show / Hide Outlines Toggle */}
+      <button
+        type="button"
+        onClick={() => setShowLines((v) => !v)}
+        aria-pressed={showLines}
+        className={`w-full h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+          showLines
+            ? 'border-[#0F1E36]/20 bg-[#F8FAFC] text-[#0F1E36] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100'
+            : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200'
+        }`}
+      >
+        <span className="inline-flex items-center gap-2">
+          {showLines ? (
+            <Eye className="w-3.5 h-3.5 text-[#2A9D8F]" />
+          ) : (
+            <EyeOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+          )}
+          <span>{showLines ? 'Show Lines' : 'Lines Hidden'}</span>
+        </span>
+        <span
+          className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition-colors ${
+            showLines ? 'bg-[#2A9D8F] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+          }`}
+        >
+          <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+        </span>
+      </button>
+
+      {/* Stay Inside Lines Toggle */}
+      <button
+        type="button"
+        onClick={() => setStayInsideLines((v) => !v)}
+        aria-pressed={stayInsideLines}
+        className={`w-full h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+          stayInsideLines
+            ? 'border-[#2A9D8F]/40 bg-[#ECFDF5] text-[#0F766E] dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300'
+            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
+        }`}
+      >
+        <span className="inline-flex items-center gap-2">
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>Stay Inside Lines</span>
+        </span>
+        <span
+          className={`w-8 h-4.5 rounded-full p-0.5 flex items-center transition-colors ${
+            stayInsideLines
+              ? 'bg-[#2A9D8F] justify-end'
+              : 'bg-slate-300 dark:bg-slate-600 justify-start'
+          }`}
+        >
+          <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
+        </span>
+      </button>
+
+      {/* Line Color Presets & Custom Picker */}
+      <div className="pt-2 border-t border-[#E2E8F0] dark:border-slate-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+            Line Color
+          </span>
+          <button
+            type="button"
+            onClick={handleResetLineColor}
+            disabled={!isCustomLineColor && showLines}
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors ${
+              isCustomLineColor || !showLines
+                ? 'bg-[#FFF7ED] text-[#EA580C] hover:bg-[#FFEDD5] dark:bg-orange-500/20 dark:text-orange-300 cursor-pointer'
+                : 'text-[#94A3B8] dark:text-slate-600 cursor-default'
+            }`}
+          >
+            <RotateCcw className="w-2.5 h-2.5" />
+            <span>Reset to Black</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-6 gap-1.5">
+          {LINE_COLOR_PRESETS.map((preset) => {
+            const isSelected = showLines && lineColor.toUpperCase() === preset.hex.toUpperCase();
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectLineColor(preset.hex)}
+                aria-label={`Line color: ${preset.name}`}
+                title={`${preset.name} (${preset.hex})`}
+                className={`relative w-8 h-8 mx-auto rounded-full border-2 flex items-center justify-center transition-transform cursor-pointer ${
+                  isSelected
+                    ? 'border-[#F97316] scale-110 shadow-sm ring-2 ring-[#F97316]/30'
+                    : 'border-black/15 dark:border-white/20 hover:scale-105'
+                }`}
+                style={{ backgroundColor: preset.hex }}
+              >
+                {isSelected && <Check className="w-3.5 h-3.5 text-white drop-shadow-xs" />}
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="flex items-center justify-between gap-2 h-8 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/80 hover:border-[#F97316] transition-colors cursor-pointer">
+          <span className="inline-flex items-center gap-2 text-[11px] font-bold text-[#334155] dark:text-slate-200">
+            <span
+              className="w-4 h-4 rounded-full border border-black/20 shrink-0"
+              style={{
+                background:
+                  'conic-gradient(#EF4444, #F59E0B, #10B981, #3B82F6, #8B5CF6, #EC4899, #EF4444)',
+              }}
+            />
+            <span>Custom Color</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-black/20"
+              style={{ backgroundColor: lineColor }}
+            />
+            <span className="text-[10px] font-extrabold tabular-nums text-[#64748B] dark:text-slate-400">
+              {lineColor.toUpperCase()}
+            </span>
+          </span>
+          <input
+            type="color"
+            value={lineColor}
+            onChange={(e) => handleSelectLineColor(e.target.value)}
+            aria-label="Pick custom line color"
+            className="sr-only"
+          />
+        </label>
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -3023,21 +3314,39 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             <span>Mirror</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setStayInsideLines((v) => !v)}
-            aria-pressed={stayInsideLines}
-            title="Keep brush strokes neatly inside the black outlines"
-            className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
-              stayInsideLines
-                ? 'border-[#2A9D8F] bg-[#ECFDF5] text-[#0F766E] dark:bg-teal-500/20 dark:text-teal-300 shadow-xs'
-                : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Stay Inside Lines</span>
-            <span className="xl:hidden">Inside Lines</span>
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenFlyout((prev) => (prev === 'lines' ? null : 'lines'))}
+              aria-expanded={openFlyout === 'lines'}
+              title="Show/Hide lines, Stay Inside Lines, and customize line color"
+              className={`h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+                openFlyout === 'lines'
+                  ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300 shadow-xs'
+                  : !showLines
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
+                  : stayInsideLines
+                  ? 'border-[#2A9D8F] bg-[#ECFDF5] text-[#0F766E] dark:bg-teal-500/20 dark:text-teal-300 shadow-xs'
+                  : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              {showLines ? (
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>Lines</span>
+              {showLines && isCustomLineColor && (
+                <span
+                  className="w-3 h-3 rounded-full border border-white/80 ring-1 ring-black/20 shrink-0"
+                  style={{ backgroundColor: lineColor }}
+                />
+              )}
+              <ChevronDown className="w-3 h-3 opacity-75 shrink-0" />
+            </button>
+
+            {openFlyout === 'lines' && renderLinesPopover('desktop')}
+          </div>
         </div>
 
         {/* Right Primary Actions: Paired PDF/Print/JPG (xl+) | Save & Print + ... menu (<xl) + Close (X) */}
@@ -3052,6 +3361,15 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             >
               <FileDown className="w-3.5 h-3.5 text-[#475569] dark:text-slate-300" />
               <span>PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSavePng}
+              title="Save artwork as crisp PNG image"
+              className="h-9 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F1E36] dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-[#F97316]" />
+              <span>PNG</span>
             </button>
             <button
               type="button"
@@ -3106,11 +3424,22 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenFlyout(null);
-                    handleSaveJpg();
+                    handleSavePng();
                   }}
                   className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-[#F97316]" />
+                  <span>Download PNG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handleSaveJpg();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#EA580C]" />
                   <span>Download JPG</span>
                 </button>
                 <button
@@ -3179,11 +3508,22 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenFlyout(null);
-                    handleSaveJpg();
+                    handleSavePng();
                   }}
                   className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
                 >
                   <Download className="w-4 h-4 text-[#F97316]" />
+                  <span>Download PNG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenFlyout(null);
+                    handleSaveJpg();
+                  }}
+                  className="w-full h-9 px-3 rounded-xl hover:bg-[#FFF7ED] dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#EA580C]" />
                   <span>Download JPG</span>
                 </button>
                 <button
@@ -3327,6 +3667,17 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                     ? 'max-h-[calc(100dvh-204px-env(safe-area-inset-bottom))]'
                     : 'max-h-[calc(100dvh-134px-env(safe-area-inset-bottom))]'
                 } md:max-h-[calc(100dvh-104px)] max-w-full w-auto h-auto bg-white rounded-xl shadow-[0_14px_42px_rgba(15,30,54,0.13)] ring-1 ring-[#D5DFDC] dark:ring-slate-700 ${cursorClass}`}
+              />
+
+              {/* Dedicated Non-Destructive Top Line-Art Overlay (Recolorable & Toggleable) */}
+              <canvas
+                ref={lineArtCanvasRef}
+                width={canvasDims.w}
+                height={canvasDims.h}
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 w-full h-full rounded-xl transition-opacity duration-150 ${
+                  showLines ? 'opacity-100' : 'opacity-0'
+                }`}
               />
 
               {/* Dedicated Editable Vector Layer Overlay */}
@@ -3570,10 +3921,19 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           brushSize={brushSize}
           isRainbowActive={tool === 'brush' && brushStyle === 'rainbow'}
           showNoFill={showNoFillOption}
+          isFillToolActive={tool === 'bucket'}
+          fillMode={fillMode}
+          gradientConfig={gradientConfig}
+          activeGradientStop={activeGradientStop}
+          fillPopoverOpen={openFlyout === 'fill'}
           variant="desktop"
           onSelectColor={selectColor}
           onBrushSizeChange={handleStudioSizeChange}
           onBrushSizeCommit={commitSelectedStyleToHistory}
+          onChangeFillMode={setFillMode}
+          onChangeGradientConfig={setGradientConfig}
+          onChangeActiveGradientStop={setActiveGradientStop}
+          onToggleFillPopover={(open) => setOpenFlyout(open ? 'fill' : null)}
         />
 
         {/* Desktop Right-Side Display Ads Rail (only rendered when live AdSense unit is active) */}
@@ -3628,11 +3988,23 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                 brushSize={brushSize}
                 isRainbowActive={tool === 'brush' && brushStyle === 'rainbow'}
                 showNoFill={showNoFillOption}
+                isFillToolActive={tool === 'bucket'}
+                fillMode={fillMode}
+                gradientConfig={gradientConfig}
+                activeGradientStop={activeGradientStop}
+                fillPopoverOpen={openFlyout === 'fill'}
                 variant="mobile"
                 onSelectColor={selectColor}
                 onBrushSizeChange={handleStudioSizeChange}
                 onBrushSizeCommit={commitSelectedStyleToHistory}
-                onCollapse={() => setMobileDrawer(null)}
+                onChangeFillMode={setFillMode}
+                onChangeGradientConfig={setGradientConfig}
+                onChangeActiveGradientStop={setActiveGradientStop}
+                onToggleFillPopover={(open) => setOpenFlyout(open ? 'fill' : null)}
+                onCollapse={() => {
+                  setOpenFlyout(null);
+                  setMobileDrawer(null);
+                }}
               />
             )}
           </div>
@@ -3677,7 +4049,9 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                 className="w-4 h-4 rounded-full border border-black/20 shrink-0"
                 style={{
                   background:
-                    tool === 'brush' && brushStyle === 'rainbow'
+                    tool === 'bucket' && fillMode === 'gradient'
+                      ? buildCssGradient(gradientConfig)
+                      : tool === 'brush' && brushStyle === 'rainbow'
                       ? 'conic-gradient(#EF4444, #FACC15, #22C55E, #3B82F6, #A855F7, #EF4444)'
                       : color === 'transparent'
                       ? '#FFFFFF'
@@ -3685,7 +4059,9 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                 }}
               />
             </span>
-            <span className="tabular-nums leading-none">{brushSize}px</span>
+            <span className="tabular-nums leading-none">
+              {tool === 'bucket' && fillMode === 'gradient' ? 'Grad' : `${brushSize}px`}
+            </span>
           </button>
 
           {/* 3) Mirror Direct 1-Tap Toggle */}
@@ -3705,20 +4081,36 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
             <span className="leading-none">Mirror</span>
           </button>
 
-          {/* 4) Stay Inside Lines Direct 1-Tap Shield Toggle */}
+          {/* 4) Lines Popover Tab (Show/Hide Lines, Stay Inside Lines, Line Color) */}
           <button
             type="button"
-            onClick={() => setStayInsideLines((v) => !v)}
-            aria-pressed={stayInsideLines}
-            aria-label="Toggle Stay Inside Lines"
-            title="Stay Inside Lines"
+            onClick={() => setOpenFlyout((prev) => (prev === 'lines' ? null : 'lines'))}
+            aria-expanded={openFlyout === 'lines'}
+            aria-label="Lines settings and line color"
+            title="Lines settings & line color"
             className={`min-h-[46px] px-1 rounded-xl border text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-              stayInsideLines
+              openFlyout === 'lines'
+                ? 'border-[#F97316] bg-[#FFF7ED] text-[#EA580C] dark:bg-orange-500/20 dark:text-orange-300'
+                : !showLines
+                ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
+                : stayInsideLines
                 ? 'border-[#2A9D8F] bg-[#ECFDF5] text-[#0F766E] dark:bg-teal-500/20 dark:text-teal-300'
                 : 'border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#475569] dark:text-slate-300'
             }`}
           >
-            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span className="relative inline-flex items-center justify-center">
+              {showLines ? (
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+              ) : (
+                <EyeOff className="w-4 h-4 shrink-0" />
+              )}
+              {showLines && isCustomLineColor && (
+                <span
+                  className="absolute -top-0.5 -right-1.5 w-2.5 h-2.5 rounded-full border border-white ring-1 ring-black/20"
+                  style={{ backgroundColor: lineColor }}
+                />
+              )}
+            </span>
             <span className="leading-none">Lines</span>
           </button>
 
@@ -3739,6 +4131,9 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Compact Mobile Floating Lines Popover (Never a Tall Drawer) */}
+      {openFlyout === 'lines' && renderLinesPopover('mobile')}
 
       {/* Coloring Pages Modal (Collapsed by Default, Opened via "Pages (N)" Button) */}
       {availableSheets.length > 0 && pagesPanelOpen && (

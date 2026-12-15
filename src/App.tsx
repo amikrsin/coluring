@@ -103,12 +103,27 @@ const STORAGE_PRINT_SET = 'colorworld_print_set';
 const STORAGE_PRINT_SET_PERSONALIZATIONS = 'colorworld_print_set_personalizations';
 const STORAGE_LOCALE = 'colorworld_locale';
 
-function getStoredLocale(): Locale {
+function getPreferredLocale(): Locale {
   try {
     const saved = localStorage.getItem(STORAGE_LOCALE);
     if (saved && isValidLocale(saved)) return saved;
   } catch {
     // Ignore storage read errors
+  }
+  try {
+    if (typeof navigator !== 'undefined') {
+      const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : navigator.language
+        ? [navigator.language]
+        : [];
+      for (const rawLang of langs) {
+        const primary = String(rawLang || '').trim().toLowerCase().split('-')[0];
+        if (isValidLocale(primary)) return primary;
+      }
+    }
+  } catch {
+    // Ignore navigator access errors
   }
   return 'en';
 }
@@ -191,7 +206,7 @@ interface ParsedRoute {
 
 function parseUrlPath(pathname: string, search: string): ParsedRoute {
   const parts = pathname.split('/').filter(Boolean);
-  let locale: Locale = getStoredLocale();
+  let locale: Locale = getPreferredLocale();
   let rest = parts;
 
   if (parts.length > 0 && isValidLocale(parts[0])) {
@@ -273,15 +288,23 @@ export default function App() {
   );
 
   const [paperSize, setPaperSize] = useState<PaperSize>(() => {
-    const saved = localStorage.getItem(STORAGE_PAPER);
-    if (saved === 'a4' || saved === 'letter') return saved;
+    try {
+      const saved = localStorage.getItem(STORAGE_PAPER);
+      if (saved === 'a4' || saved === 'letter') return saved;
+    } catch {
+      // Ignore storage read errors
+    }
     const locMeta = SUPPORTED_LOCALES.find((l) => l.code === route.locale);
     return locMeta?.defaultPaper || 'a4';
   });
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem(STORAGE_THEME);
-    if (saved === 'dark' || saved === 'light') return saved;
+    try {
+      const saved = localStorage.getItem(STORAGE_THEME);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // Ignore storage read errors
+    }
     return 'light';
   });
 
@@ -454,16 +477,28 @@ export default function App() {
     const root = document.documentElement;
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
-    localStorage.setItem(STORAGE_THEME, theme);
+    try {
+      localStorage.setItem(STORAGE_THEME, theme);
+    } catch {
+      // Ignore storage write errors
+    }
   }, [theme]);
 
   // Persist paper size & print set
   useEffect(() => {
-    localStorage.setItem(STORAGE_PAPER, paperSize);
+    try {
+      localStorage.setItem(STORAGE_PAPER, paperSize);
+    } catch {
+      // Ignore storage write errors
+    }
   }, [paperSize]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_PRINT_SET, JSON.stringify(printSetIds));
+    try {
+      localStorage.setItem(STORAGE_PRINT_SET, JSON.stringify(printSetIds));
+    } catch {
+      // Ignore storage write errors
+    }
   }, [printSetIds]);
 
   useEffect(() => {
@@ -485,7 +520,12 @@ export default function App() {
       // Ignore storage write errors
     }
     if (window.location.pathname === '/' || window.location.pathname === '') {
-      window.history.replaceState(null, '', `/${locale}/`);
+      try {
+        const suffix = `${window.location.search || ''}${window.location.hash || ''}`;
+        window.history.replaceState(null, '', `/${locale}/${suffix}`);
+      } catch {
+        // Ignore history errors in restricted frames
+      }
     }
   }, [locale]);
 

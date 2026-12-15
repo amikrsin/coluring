@@ -71,7 +71,9 @@ export default defineConfig(({mode}) => {
           runtimeCaching: [
             {
               urlPattern: ({request, url}) =>
-                request.mode === 'navigate' && !url.pathname.startsWith('/admin'),
+                request.mode === 'navigate' &&
+                url.pathname !== '/' &&
+                !url.pathname.startsWith('/admin'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'clorzilla-html-pages',

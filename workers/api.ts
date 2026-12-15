@@ -653,6 +653,38 @@ function guessContentType(key: string): string {
   return 'application/octet-stream';
 }
 
+function resolvePreferredLocaleFromHeader(acceptLanguage: string | null): Locale {
+  if (!acceptLanguage) return 'en';
+  const candidates = acceptLanguage
+    .slice(0, 512)
+    .split(',')
+    .slice(0, 16)
+    .map((part) => {
+      const [rawTag, ...params] = part.trim().split(';');
+      const primary = rawTag.trim().toLowerCase().split('-')[0];
+      let q = 1;
+      for (const param of params) {
+        const trimmed = param.trim().toLowerCase();
+        if (trimmed.startsWith('q=')) {
+          const parsed = Number.parseFloat(trimmed.slice(2));
+          if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
+            q = parsed;
+          }
+        }
+      }
+      return { primary, q };
+    })
+    .filter((entry) => entry.primary && entry.q > 0)
+    .sort((a, b) => b.q - a.q);
+
+  for (const candidate of candidates) {
+    if (isValidLocale(candidate.primary)) {
+      return candidate.primary;
+    }
+  }
+  return 'en';
+}
+
 export async function handleEdgeRequest(
   request: Request,
   env: CloudflareEnv = {}
@@ -670,8 +702,37 @@ export async function handleEdgeRequest(
       status: 204,
       headers: {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
+      },
+    });
+  }
+
+  // Lightweight uncached connectivity check used by OfflineIndicator to verify real network state
+  if (path === '/api/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+    return new Response(request.method === 'HEAD' ? null : JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+  }
+
+  // Redirect bare root `/` directly to matched browser locale (safe fallback `/en/`)
+  if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
+    const preferredLocale = resolvePreferredLocaleFromHeader(
+      request.headers.get('accept-language')
+    );
+    const target = `/${preferredLocale}/${url.search}`;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: target,
+        Vary: 'Accept-Language',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
       },
     });
   }

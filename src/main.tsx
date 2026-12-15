@@ -41,41 +41,61 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-if ('serviceWorker' in navigator) {
-  const hadController = Boolean(navigator.serviceWorker.controller);
-  let hasReloadedForUpdate = false;
-
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || hasReloadedForUpdate) return;
-    hasReloadedForUpdate = true;
+// Recover cleanly if a cached shell ever requests a stale hashed chunk after deployment
+window.addEventListener('vite:preloadError', () => {
+  try {
+    const retryKey = 'clorzilla_chunk_reload_once';
+    if (!sessionStorage.getItem(retryKey)) {
+      sessionStorage.setItem(retryKey, '1');
+      window.location.reload();
+    }
+  } catch {
     window.location.reload();
-  });
-}
-
-registerSW({
-  immediate: true,
-  onRegisteredSW(_swUrl, registration) {
-    if (!registration) return;
-
-    // Check immediately for a newer build on page open
-    void registration.update().catch(() => {});
-
-    // Re-check whenever the visitor returns to the tab
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        void registration.update().catch(() => {});
-      }
-    });
-
-    // Periodic check while a tab stays open
-    window.setInterval(() => {
-      void registration.update().catch(() => {});
-    }, 30 * 60 * 1000);
-  },
+  }
 });
 
-createRoot(document.getElementById('root')!).render(
-  <RootErrorBoundary>
-    <App />
-  </RootErrorBoundary>
-);
+try {
+  if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloadedForUpdate = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || hasReloadedForUpdate) return;
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    });
+  }
+
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+
+      // Check immediately for a newer build on page open
+      void registration.update().catch(() => {});
+
+      // Re-check whenever the visitor returns to the tab
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          void registration.update().catch(() => {});
+        }
+      });
+
+      // Periodic check while a tab stays open
+      window.setInterval(() => {
+        void registration.update().catch(() => {});
+      }, 30 * 60 * 1000);
+    },
+  });
+} catch {
+  // Never block React mounting if Service Worker registration fails in restricted browsers
+}
+
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  createRoot(rootEl).render(
+    <RootErrorBoundary>
+      <App />
+    </RootErrorBoundary>
+  );
+}

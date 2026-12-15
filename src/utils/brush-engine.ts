@@ -570,9 +570,25 @@ export function drawTexturedBrushSegment(
   ctx.restore();
 }
 
+export interface LineColorPreset {
+  id: string;
+  name: string;
+  hex: string;
+}
+
+export const LINE_COLOR_PRESETS: LineColorPreset[] = [
+  { id: 'black', name: 'Classic Black', hex: '#000000' },
+  { id: 'brown', name: 'Warm Brown', hex: '#5C3A21' },
+  { id: 'navy', name: 'Navy Blue', hex: '#1E3A8A' },
+  { id: 'purple', name: 'Soft Purple', hex: '#6B21A8' },
+  { id: 'forest', name: 'Forest Green', hex: '#166534' },
+  { id: 'gold', name: 'Gold', hex: '#B45309' },
+];
+
 /**
- * Pre-renders the immutable ink outline mask into a transparent GPU-friendly canvas
- * so brush strokes composite cleanly underneath crisp black outlines at 60 FPS.
+ * Pre-renders the immutable ink outline mask into a transparent alpha canvas
+ * preserving every smooth anti-aliased edge pixel (0..255 alpha).
+ * Used as the clean source mask for instant GPU `source-in` line-color tinting.
  */
 export function buildInkOverlayCanvas(
   inkMask: Uint8Array,
@@ -591,14 +607,39 @@ export function buildInkOverlayCanvas(
   const len = inkMask.length;
   for (let i = 0; i < len; i++) {
     const ink = inkMask[i];
-    if (ink > 10) {
+    if (ink > 0) {
       const off = i * 4;
-      data[off] = 17;
-      data[off + 1] = 17;
-      data[off + 2] = 17;
+      data[off] = 0;
+      data[off + 1] = 0;
+      data[off + 2] = 0;
       data[off + 3] = ink;
     }
   }
   ctx.putImageData(img, 0, 0);
   return c;
+}
+
+/**
+ * Non-destructively renders the top line-art overlay canvas tinted with `lineColor`
+ * using hardware-accelerated `source-in` compositing so smooth anti-aliased edges
+ * and background transparency are preserved at 60 FPS without ever modifying `inkMask`.
+ */
+export function renderTintedLineOverlayCanvas(
+  targetCanvas: HTMLCanvasElement,
+  inkAlphaCanvas: HTMLCanvasElement | null,
+  lineColor: string
+): void {
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return;
+  const { width, height } = targetCanvas;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, width, height);
+  if (inkAlphaCanvas && inkAlphaCanvas.width > 0 && inkAlphaCanvas.height > 0) {
+    ctx.drawImage(inkAlphaCanvas, 0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(lineColor) ? lineColor : '#000000';
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
 }

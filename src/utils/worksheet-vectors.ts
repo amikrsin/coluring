@@ -1,3 +1,5 @@
+import { GradientFillConfig, getGradientStops } from './flood-fill';
+
 export type VectorLineStyle = 'solid' | 'dashed' | 'dotted';
 
 export type VectorShapeKind =
@@ -54,6 +56,8 @@ export interface WorksheetVectorObject {
   color: string;
   /** Optional interior fill color attached directly to closed vector shapes (or group children) */
   fill?: string;
+  /** Optional interior gradient fill attached directly to closed vector shapes */
+  fillGradient?: GradientFillConfig;
   /** When true, prevents Paint Bucket or Clear Fill from modifying this shape's fill color */
   fillLocked?: boolean;
   strokeWidth: number;
@@ -112,6 +116,12 @@ export function createVectorId(): string {
 export function cloneVectorObject(item: WorksheetVectorObject): WorksheetVectorObject {
   return {
     ...item,
+    fillGradient: item.fillGradient
+      ? {
+          ...item.fillGradient,
+          midStops: item.fillGradient.midStops ? [...item.fillGradient.midStops] : undefined,
+        }
+      : undefined,
     polygonPoints: item.polygonPoints
       ? item.polygonPoints.map((p) => ({ x: p.x, y: p.y }))
       : undefined,
@@ -919,8 +929,30 @@ function drawVectorFillsPass(
     return;
   }
 
-  if (obj.fill && isClosedFillableKind(obj.kind)) {
-    ctx.fillStyle = obj.fill;
+  if ((obj.fillGradient || obj.fill) && isClosedFillableKind(obj.kind)) {
+    if (obj.fillGradient) {
+      const halfW = Math.max(1, obj.width / 2);
+      const halfH = Math.max(1, obj.height / 2);
+      const stops = getGradientStops(obj.fillGradient);
+      let canvasGrad: CanvasGradient;
+      if (obj.fillGradient.direction === 'horizontal') {
+        canvasGrad = ctx.createLinearGradient(-halfW, 0, halfW, 0);
+      } else if (obj.fillGradient.direction === 'diagonal') {
+        canvasGrad = ctx.createLinearGradient(-halfW, -halfH, halfW, halfH);
+      } else if (obj.fillGradient.direction === 'radial') {
+        const radius = Math.max(1, Math.hypot(halfW, halfH));
+        canvasGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+      } else {
+        canvasGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+      }
+      const denom = Math.max(1, stops.length - 1);
+      stops.forEach((stopColor, idx) => {
+        canvasGrad.addColorStop(idx / denom, stopColor);
+      });
+      ctx.fillStyle = canvasGrad;
+    } else if (obj.fill) {
+      ctx.fillStyle = obj.fill;
+    }
     ctx.setLineDash([]);
     traceClosedShapePath(ctx, obj, true);
     ctx.fill();
@@ -1267,17 +1299,31 @@ export function isClosedFillableObject(obj: WorksheetVectorObject): boolean {
   return isClosedFillableKind(obj.kind);
 }
 
-function hasColoredFill(fill?: string): boolean {
+function hasColoredFill(fill?: string, fillGradient?: GradientFillConfig): boolean {
+  if (fillGradient) return true;
   if (!fill) return false;
   const lower = fill.trim().toLowerCase();
   return lower !== '' && lower !== 'transparent' && lower !== '#ffffff' && lower !== '#fff';
+}
+
+function sameGradientFill(a?: GradientFillConfig, b?: GradientFillConfig): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (a.direction !== b.direction) return false;
+  if (a.color1.toLowerCase() !== b.color1.toLowerCase()) return false;
+  if (a.color2.toLowerCase() !== b.color2.toLowerCase()) return false;
+  const aMid = a.midStops || [];
+  const bMid = b.midStops || [];
+  if (aMid.length !== bMid.length) return false;
+  return aMid.every((c, idx) => c.toLowerCase() === bMid[idx].toLowerCase());
 }
 
 function fillGroupRecursively(
   group: WorksheetVectorObject,
   ptInParent: Point2D,
   fillHex: string,
-  options?: FillVectorOptions
+  options?: FillVectorOptions,
+  fillGradient?: GradientFillConfig
 ): {
   next: WorksheetVectorObject;
   hit: boolean;
@@ -1294,7 +1340,7 @@ function fillGroupRecursively(
   for (let i = group.children.length - 1; i >= 0; i--) {
     const child = group.children[i];
     if (child.kind === 'group') {
-      const sub = fillGroupRecursively(child, localPt, fillHex, options);
+      const sub = fillGroupRecursively(child, localPt, fillHex, options, fillGradient);
       if (sub.hit) {
         if (options?.lockShapeFills || group.fillLocked) {
           return {
@@ -1368,7 +1414,7 @@ function fillGroupRecursively(
 
       if (options?.lockColoredAreas) {
         for (const idx of connectedIndices) {
-          if (hasColoredFill(group.children[idx].fill)) {
+          if (hasColoredFill(group.children[idx].fill, group.children[idx].fillGradient)) {
             return {
               next: group,
               hit: true,
@@ -1380,14 +1426,22 @@ function fillGroupRecursively(
       }
 
       const normalizedFill =
-        !fillHex || fillHex === 'transparent' ? undefined : fillHex;
+        fillGradient || !fillHex || fillHex === 'transparent' ? undefined : fillHex;
+      const clonedGrad = fillGradient
+        ? {
+            ...fillGradient,
+            midStops: fillGradient.midStops ? [...fillGradient.midStops] : undefined,
+          }
+        : undefined;
       let changed = false;
       const nextChildren = group.children.map((c, idx) => {
         if (!connectedIndices.has(idx)) return c;
         if (c.fillLocked) return c;
-        if ((c.fill || '').toLowerCase() === (normalizedFill || '').toLowerCase()) return c;
+        const sameSolid = (c.fill || '').toLowerCase() === (normalizedFill || '').toLowerCase();
+        const sameGrad = sameGradientFill(c.fillGradient, clonedGrad);
+        if (sameSolid && sameGrad) return c;
         changed = true;
-        return { ...c, fill: normalizedFill };
+        return { ...c, fill: normalizedFill, fillGradient: clonedGrad };
       });
 
       return {
@@ -1403,14 +1457,16 @@ function fillGroupRecursively(
 
 /**
  * Hit-tests the topmost closed vector shape (or merged group) at the Paint Bucket click point
- * and applies fillHex directly onto that vector shape's own fill property (or clears it when 'transparent').
+ * and applies fillHex or fillGradient directly onto that vector shape's own fill property
+ * (or clears it when 'transparent').
  * Returns { hit: true } whenever a closed vector shape was clicked (preventing raster bleed underneath).
  */
 export function fillVectorAtPoint(
   objects: WorksheetVectorObject[],
   pt: Point2D,
   fillHex: string,
-  options?: FillVectorOptions
+  options?: FillVectorOptions,
+  fillGradient?: GradientFillConfig
 ): {
   nextObjects: WorksheetVectorObject[];
   hit: boolean;
@@ -1419,13 +1475,19 @@ export function fillVectorAtPoint(
   lockedObjectId?: string;
 } {
   const normalizedFill =
-    !fillHex || fillHex === 'transparent' ? undefined : fillHex;
+    fillGradient || !fillHex || fillHex === 'transparent' ? undefined : fillHex;
+  const clonedGrad = fillGradient
+    ? {
+        ...fillGradient,
+        midStops: fillGradient.midStops ? [...fillGradient.midStops] : undefined,
+      }
+    : undefined;
 
   for (let i = objects.length - 1; i >= 0; i--) {
     const obj = objects[i];
 
     if (obj.kind === 'group') {
-      const res = fillGroupRecursively(obj, pt, normalizedFill || '', options);
+      const res = fillGroupRecursively(obj, pt, normalizedFill || '', options, clonedGrad);
       if (res.hit) {
         if (res.lockedReason) {
           return {
@@ -1453,7 +1515,7 @@ export function fillVectorAtPoint(
           lockedObjectId: obj.id,
         };
       }
-      if (options?.lockColoredAreas && hasColoredFill(obj.fill)) {
+      if (options?.lockColoredAreas && hasColoredFill(obj.fill, obj.fillGradient)) {
         return {
           nextObjects: objects,
           hit: true,
@@ -1461,11 +1523,13 @@ export function fillVectorAtPoint(
           lockedReason: 'color-locked',
         };
       }
-      if ((obj.fill || '').toLowerCase() === (normalizedFill || '').toLowerCase()) {
+      const sameSolid = (obj.fill || '').toLowerCase() === (normalizedFill || '').toLowerCase();
+      const sameGrad = sameGradientFill(obj.fillGradient, clonedGrad);
+      if (sameSolid && sameGrad) {
         return { nextObjects: objects, hit: true, changed: false };
       }
       const nextObjects = objects.map((o, idx) =>
-        idx === i ? { ...o, fill: normalizedFill } : o
+        idx === i ? { ...o, fill: normalizedFill, fillGradient: clonedGrad } : o
       );
       return { nextObjects, hit: true, changed: true };
     }
