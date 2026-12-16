@@ -64,7 +64,7 @@ export const PackCard: React.FC<PackCardProps> = ({
   const sheetCountLabel =
     pack.sheets.length >= 3
       ? `${pack.sheets.length} ${t.card.pages}`
-      : 'Pack';
+      : t.card.packLabel;
 
   return (
     <div className="group relative pb-2 sm:pb-2.5 flex flex-col">

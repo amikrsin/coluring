@@ -517,12 +517,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 {downloadingPdf ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Preparing PDF...</span>
+                    <span>{t.printTray.buildingPdf}</span>
                   </>
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Download Free PDF</span>
+                    <span>{t.card.downloadFreePdf}</span>
                   </>
                 )}
               </button>
@@ -534,7 +534,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                   className="h-11 px-4 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="w-4 h-4 text-[#FFB703]" />
-                  <span>Print Directly</span>
+                  <span>{t.card.printDirectly}</span>
                 </button>
 
                 <button
@@ -543,7 +543,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                   className="h-11 px-4 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Paintbrush className="w-4 h-4" />
-                  <span>Color Online</span>
+                  <span>{t.card.colorOnline}</span>
                 </button>
               </div>
 
@@ -560,12 +560,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 {inPrintSet ? (
                   <>
                     <Check className="w-4 h-4 text-[#2A9D8F]" />
-                    <span>Added to Print Set</span>
+                    <span>{t.card.inPrintSet}</span>
                   </>
                 ) : (
                   <>
                     <Plus className="w-4 h-4" />
-                    <span>Add to Print Set</span>
+                    <span>{t.card.addToPrintSet}</span>
                   </>
                 )}
               </button>
@@ -576,7 +576,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 className="w-full h-11 px-4 rounded-xl border-2 border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7] dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:border-amber-400/70 text-[#92400E] dark:text-amber-200 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Pencil className="w-4 h-4 text-[#D97706] dark:text-amber-300 shrink-0" />
-                <span>Make It Yours (Add Name / Title)</span>
+                <span>{t.card.makeItYours}</span>
               </button>
               {hasActivePersonalization(savedPersonalization) && (
                 <p className="text-[11px] font-semibold text-[#0F766E] dark:text-teal-300 text-center">
@@ -593,7 +593,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 className="w-full h-11 px-4 rounded-xl border-2 border-[#F59E0B] bg-[#FFFBEB] hover:bg-[#FEF3C7] dark:bg-amber-500/10 dark:hover:bg-amber-500/20 dark:border-amber-400/70 text-[#92400E] dark:text-amber-200 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Pencil className="w-4 h-4 text-[#D97706] dark:text-amber-300 shrink-0" />
-                <span>Make It Yours (Add Name / Title)</span>
+                <span>{t.card.makeItYours}</span>
               </button>
             </div>
 
@@ -861,12 +861,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             {downloadingPdf ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Preparing PDF...</span>
+                <span>{t.printTray.buildingPdf}</span>
               </>
             ) : (
               <>
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Download Free PDF</span>
+                <span>{t.card.downloadFreePdf}</span>
               </>
             )}
           </button>
@@ -879,7 +879,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               className="h-11 px-3 rounded-xl bg-[#0F1E36] hover:bg-[#192D4E] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4 text-[#FFB703] shrink-0" />
-              <span>Print</span>
+              <span>{t.canvas.print}</span>
             </button>
 
             <button
@@ -888,7 +888,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               className="h-11 px-3 rounded-xl bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Paintbrush className="w-4 h-4 shrink-0" />
-              <span>Color Online</span>
+              <span>{t.card.colorOnline}</span>
             </button>
           </div>
         </div>
@@ -983,12 +983,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               {downloadingPdf ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin shrink-0" />
-                  <span>Preparing...</span>
+                  <span>{t.printTray.buildingShort}</span>
                 </>
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  <span>Download PDF</span>
+                  <span>{t.card.downloadPdf}</span>
                 </>
               )}
             </button>
@@ -999,7 +999,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               className="h-10 sm:h-11 px-3 sm:px-3.5 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFB703] shrink-0" />
-              <span>Print</span>
+              <span>{t.canvas.print}</span>
             </button>
 
             <button
@@ -1011,7 +1011,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               className="h-10 sm:h-11 px-3 sm:px-3.5 rounded-full bg-[#2A9D8F] hover:bg-[#228579] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Paintbrush className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>Color Online</span>
+              <span>{t.card.colorOnline}</span>
             </button>
           </div>
         </div>
@@ -1028,6 +1028,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
               sheet={sheet}
               sheetTitle={title}
               paperSize={paperSize}
+              t={t}
               inPrintSet={inPrintSet}
               savedPersonalization={savedPersonalization}
               onChangePaperSize={onChangePaperSize}

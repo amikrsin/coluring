@@ -324,7 +324,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
                 ) : (
                   <>
                     <Download className="w-4 h-4 shrink-0" />
-                    <span>Download Pack PDF</span>
+                    <span>{t.pack.downloadAllPdfs}</span>
                   </>
                 )}
               </button>

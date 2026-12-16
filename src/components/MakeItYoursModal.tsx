@@ -16,6 +16,7 @@ import {
   PersonalizeLetterStyle,
   SheetPersonalization,
 } from '../types';
+import { TranslationDictionary } from '../i18n/translations';
 import {
   ArtworkSource,
   PAPER_SPECS,
@@ -31,6 +32,7 @@ interface MakeItYoursModalProps {
   sheet: ColoringSheet;
   sheetTitle: string;
   paperSize: PaperSize;
+  t?: TranslationDictionary;
   inPrintSet: boolean;
   savedPersonalization?: SheetPersonalization;
   onChangePaperSize: (size: PaperSize) => void;
@@ -66,6 +68,7 @@ export const MakeItYoursModal: React.FC<MakeItYoursModalProps> = ({
   sheet,
   sheetTitle,
   paperSize,
+  t,
   inPrintSet,
   savedPersonalization,
   onChangePaperSize,
@@ -554,12 +557,12 @@ export const MakeItYoursModal: React.FC<MakeItYoursModalProps> = ({
                   {printing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin text-[#FFB703]" />
-                      <span>Preparing...</span>
+                      <span>{t?.printTray.buildingShort ?? 'Preparing...'}</span>
                     </>
                   ) : (
                     <>
                       <Printer className="w-4 h-4 text-[#FFB703]" />
-                      <span>Print</span>
+                      <span>{t?.canvas.print ?? 'Print'}</span>
                     </>
                   )}
                 </button>
@@ -573,12 +576,12 @@ export const MakeItYoursModal: React.FC<MakeItYoursModalProps> = ({
                   {downloadingPdf ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Building PDF...</span>
+                      <span>{t?.printTray.buildingPdf ?? 'Building PDF...'}</span>
                     </>
                   ) : (
                     <>
                       <Download className="w-4 h-4" />
-                      <span>Download PDF</span>
+                      <span>{t?.card.downloadPdf ?? 'Download PDF'}</span>
                     </>
                   )}
                 </button>
@@ -596,7 +599,7 @@ export const MakeItYoursModal: React.FC<MakeItYoursModalProps> = ({
                 {justSavedSet || matchesSavedInPrintSet ? (
                   <>
                     <Check className="w-4 h-4 text-[#2A9D8F]" />
-                    <span>Saved in Print Set</span>
+                    <span>{t?.card.inPrintSet ?? 'Saved in Print Set'}</span>
                   </>
                 ) : inPrintSet ? (
                   <>

@@ -214,6 +214,14 @@ interface ParsedRoute {
   legalPage?: LegalPageSlug;
 }
 
+function safeDecodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function parseUrlPath(pathname: string, search: string): ParsedRoute {
   const parts = pathname.split('/').filter(Boolean);
   let locale: Locale = getPreferredLocale();
@@ -261,22 +269,22 @@ function parseUrlPath(pathname: string, search: string): ParsedRoute {
   }
   if (rest[0] === 'guides') {
     if (rest[1]) {
-      return { locale, view: 'guide', slug: decodeURIComponent(rest[1]) };
+      return { locale, view: 'guide', slug: safeDecodeSegment(rest[1]) };
     }
     return { locale, view: 'guides', guideCategory: catParam || undefined };
   }
   if (rest[0] === 'page' && rest[1]) {
-    return { locale, view: 'sheet', slug: decodeURIComponent(rest[1]) };
+    return { locale, view: 'sheet', slug: safeDecodeSegment(rest[1]) };
   }
   if (rest[0] === 'coloring-pages' && rest[1]) {
-    return { locale, view: 'pack', slug: rest[1] };
+    return { locale, view: 'pack', slug: safeDecodeSegment(rest[1]) };
   }
   if (rest[0] === 'category' && rest[1]) {
     return {
       locale,
       view: 'category',
-      category: decodeURIComponent(rest[1]) as CategoryId,
-      subSlug: rest[2] ? decodeURIComponent(rest[2]) : undefined,
+      category: safeDecodeSegment(rest[1]) as CategoryId,
+      subSlug: rest[2] ? safeDecodeSegment(rest[2]) : undefined,
       sub: sub || undefined,
     };
   }
@@ -427,6 +435,12 @@ export default function App() {
     try {
       if (isPdf) {
         const arrayBuffer = await file.arrayBuffer();
+        const headerText = new TextDecoder('latin1').decode(
+          new Uint8Array(arrayBuffer, 0, Math.min(1024, arrayBuffer.byteLength))
+        );
+        if (!headerText.includes('%PDF-')) {
+          return;
+        }
         const customSheet: ColoringSheet = {
           id: `upload-${Date.now()}`,
           packSlug: 'custom-upload',
@@ -668,8 +682,9 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((path: string) => {
-    window.history.pushState(null, '', path);
-    const url = new URL(path, window.location.origin);
+    const safePath = path.startsWith('/') && !path.startsWith('//') ? path : '/';
+    window.history.pushState(null, '', safePath);
+    const url = new URL(safePath, window.location.origin);
     setRoute(parseUrlPath(url.pathname, url.search));
     window.scrollTo(0, 0);
   }, []);
@@ -1893,7 +1908,7 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100 ${rootBottomPadding}`}
+      className={`min-h-screen w-full max-w-full min-w-0 overflow-x-clip flex flex-col bg-[#FAF8F5] dark:bg-[#0B1320] text-[#1E293B] dark:text-slate-100 ${rootBottomPadding}`}
     >
       <Header
         locale={locale}
@@ -2331,7 +2346,7 @@ export default function App() {
                   className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 hover:border-[#2A9D8F] text-[#0F1E36] dark:text-slate-100 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2A9D8F] shrink-0" />
-                  <span className="sm:hidden truncate">Upload PDF / Photo</span>
+                  <span className="sm:hidden truncate">{t.hero.uploadShort}</span>
                   <span className="hidden sm:inline">{t.hero.uploadToColor}</span>
                 </button>
               </div>
@@ -2340,17 +2355,17 @@ export default function App() {
               <div className="mt-3 sm:mt-5 pt-2.5 sm:pt-3.5 border-t border-[#E2E8F0]/80 dark:border-slate-800/80 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs font-semibold text-[#475569] dark:text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <Check className="w-3 h-3 text-[#2A9D8F] dark:text-[#6FD8C8]" />
-                  <span>100% Free</span>
+                  <span>{t.hero.trustFree}</span>
                 </span>
                 <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
                 <span className="inline-flex items-center gap-1">
                   <Check className="w-3 h-3 text-[#2A9D8F] dark:text-[#6FD8C8]" />
-                  <span>300 DPI Print-Ready PDF</span>
+                  <span>{t.hero.trustPrintReady}</span>
                 </span>
                 <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
-                <span>US Letter &amp; A4</span>
+                <span>{t.hero.trustPaperSizes}</span>
                 <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
-                <span>No Sign-Up</span>
+                <span>{t.hero.trustNoSignUp}</span>
               </div>
             </div>
           </section>

@@ -195,7 +195,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
             className="w-full h-7 md:h-9 py-1 px-2.5 md:px-3 rounded-md md:rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 active:bg-rose-600 active:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 dark:hover:bg-rose-500 dark:hover:text-white dark:hover:border-rose-500 text-xs font-medium md:font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Paintbrush className="w-3.5 h-3.5 shrink-0" />
-            <span className="md:hidden">Color</span>
+            <span className="md:hidden">{t.card.colorShort}</span>
             <span className="hidden md:inline truncate">{t.card.colorOnline}</span>
           </button>
 

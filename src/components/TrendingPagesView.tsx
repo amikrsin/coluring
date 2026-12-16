@@ -94,10 +94,10 @@ export const TrendingPagesView: React.FC<TrendingPagesViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
       {/* 1. EDITORIAL HEADER */}
       <section className="bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] border-b border-[#E2E8F0] dark:border-slate-800">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10">
           <nav
             aria-label="Breadcrumb"
             className="mb-4 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400"
@@ -115,13 +115,13 @@ export const TrendingPagesView: React.FC<TrendingPagesViewProps> = ({
             </span>
           </nav>
 
-          <div className="max-w-4xl">
+          <div className="max-w-4xl min-w-0">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#16A34A] dark:text-[#4ADE80]">
               <TrendingUp className="w-4 h-4" />
               <span>{t.nav.trending}</span>
             </div>
 
-            <h1 className="mt-1.5 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance">
+            <h1 className="mt-1.5 text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance break-words">
               {t.sections.trendingThisWeek} — Curated Printable Coloring Packs
             </h1>
 

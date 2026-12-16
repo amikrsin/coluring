@@ -38,10 +38,11 @@ import {
 import { normalizeThemeLabel, slugify } from '../data/catalog-store';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getLineArtDataUri } from '../data/line-art';
-import { getTracingLocalePack } from '../data/letter-tracing-i18n';
-import { getMazeLocalePack } from '../data/maze-i18n';
-import { getMathLocalePack } from '../data/math-i18n';
-import { getLinedPaperLocalePack } from '../data/lined-paper-i18n';
+import { getLetterTracingPath, getTracingLocalePack } from '../data/letter-tracing-i18n';
+import { getMazeLocalePack, getMazeToolPath } from '../data/maze-i18n';
+import { getMathLocalePack, getMathToolPath } from '../data/math-i18n';
+import { getLinedPaperLocalePack, getLinedPaperToolPath } from '../data/lined-paper-i18n';
+import { getToolsIndexPath } from '../data/tools-index-i18n';
 
 const TOOLS_MENU_HEADING: Record<Locale, string> = {
   en: 'Free Printable Worksheet Tools',
@@ -383,24 +384,33 @@ export const Header: React.FC<HeaderProps> = ({
   const hasCalendars = countByCategory('calendars') > 0;
   const hasTeachers = countByCategory('teachers') > 0;
 
+  const toolsLabel = getTracingLocalePack(locale).ui.tools;
+  const toolsHubPath = getToolsIndexPath(locale);
+  const isToolsRoute =
+    activeRoute === 'tools-index' ||
+    activeRoute === 'tool-letter-tracing' ||
+    activeRoute === 'tool-maze' ||
+    activeRoute === 'tool-math' ||
+    activeRoute === 'tool-lined-paper';
+
   return (
     <>
       {/* Sticky Deep Navy Utility Chrome (64px) — direct child of page container so sticky top-0 stays pinned */}
       <header
         ref={topHeaderRef}
-        className="no-print sticky top-0 z-40 h-16 bg-[#0F1E36] text-white border-b border-white/10 shadow-sm"
+        className="no-print sticky top-0 z-40 h-16 w-full max-w-full bg-[#0F1E36] text-white border-b border-white/10 shadow-sm"
       >
-        <div className="max-w-[1280px] mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+        <div className="max-w-[1280px] mx-auto h-full px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
           {/* Brand Wordmark */}
           <button
             type="button"
             onClick={() => onNavigate(`/${locale}/`)}
-            className="flex items-center gap-2 sm:gap-2.5 text-left whitespace-nowrap shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB703] rounded-lg"
+            className="flex items-center gap-1.5 sm:gap-2.5 text-left whitespace-nowrap shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB703] rounded-lg"
           >
-            <span className="w-8 h-8 rounded-lg bg-[#E63946] flex items-center justify-center shadow-sm shrink-0">
-              <Palette className="w-5 h-5 text-white" strokeWidth={2.4} />
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#E63946] flex items-center justify-center shadow-sm shrink-0">
+              <Palette className="w-4 h-4 sm:w-5 sm:h-5 text-white" strokeWidth={2.4} />
             </span>
-            <span className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            <span className="text-[17px] sm:text-xl font-extrabold tracking-tight text-white">
               Clorzilla
             </span>
           </button>
@@ -515,26 +525,24 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* Right Utility Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Direct Top-Bar Tools Link (always visible on mobile & desktop) */}
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+            {/* Direct Top-Bar Tools Link (consistent across all routes & fits 375px without overflow) */}
             <button
               type="button"
               onClick={() => {
                 setOpenMenu(null);
-                onNavigate(`/${locale}/tools`);
+                setMobileMenuOpen(false);
+                onNavigate(toolsHubPath);
               }}
-              className={`h-9 px-2.5 sm:px-3 rounded-full border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
-                activeRoute === 'tools-index' ||
-                activeRoute === 'tool-letter-tracing' ||
-                activeRoute === 'tool-maze' ||
-                activeRoute === 'tool-math' ||
-                activeRoute === 'tool-lined-paper'
+              aria-current={isToolsRoute ? 'page' : undefined}
+              className={`h-8 sm:h-9 px-2 sm:px-3 max-w-[108px] sm:max-w-none rounded-full border text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap cursor-pointer min-w-0 ${
+                isToolsRoute
                   ? 'bg-[#2A9D8F] border-[#2A9D8F] text-white'
                   : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
               }`}
             >
-              <Wrench className="w-3.5 h-3.5 text-[#6FD8C8] shrink-0" />
-              <span>{getTracingLocalePack(locale).ui.tools}</span>
+              <Wrench className={`w-3.5 h-3.5 shrink-0 ${isToolsRoute ? 'text-white' : 'text-[#6FD8C8]'}`} />
+              <span className="truncate">{toolsLabel}</span>
             </button>
 
             {/* In-App PWA Install Prompt (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
@@ -577,7 +585,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => setOpenMenu(openMenu === 'lang' ? null : 'lang')}
                 aria-label="Language"
                 aria-expanded={openMenu === 'lang'}
-                className="h-9 px-2 sm:px-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center gap-1 sm:gap-1.5 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
+                className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 text-[#FFB703] shrink-0" />
                 <span>{locale.toUpperCase()}</span>
@@ -626,9 +634,9 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle Menu"
               aria-expanded={mobileMenuOpen}
-              className="lg:hidden w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0"
+              className="lg:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white cursor-pointer shrink-0"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {mobileMenuOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
             </button>
           </div>
         </div>
@@ -793,18 +801,13 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}
               aria-expanded={openMenu === 'tools'}
               className={`h-8 px-3.5 rounded-full text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                openMenu === 'tools' ||
-                activeRoute === 'tools-index' ||
-                activeRoute === 'tool-letter-tracing' ||
-                activeRoute === 'tool-maze' ||
-                activeRoute === 'tool-math' ||
-                activeRoute === 'tool-lined-paper'
+                openMenu === 'tools' || isToolsRoute
                   ? 'bg-[#2A9D8F] text-white'
                   : 'text-[#1E293B] dark:text-slate-200 hover:bg-[#FAF8F5] dark:hover:bg-slate-800'
               }`}
             >
               <Wrench className="w-3.5 h-3.5" />
-              {getTracingLocalePack(locale).ui.tools}
+              {toolsLabel}
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${
                   openMenu === 'tools' ? 'rotate-180' : ''
@@ -960,7 +963,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(locale === 'en' ? '/tools' : `/${locale}/tools`);
+                    onNavigate(toolsHubPath);
                   }}
                   className="text-xs font-extrabold text-[#E63946] hover:underline cursor-pointer"
                 >
@@ -972,11 +975,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(
-                      locale === 'en'
-                        ? '/tools/letter-tracing-generator'
-                        : `/${locale}/tools/letter-tracing-generator`
-                    );
+                    onNavigate(getLetterTracingPath(locale));
                   }}
                   className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#2A9D8F] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
                 >
@@ -997,11 +996,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(
-                      locale === 'en'
-                        ? '/tools/maze-generator'
-                        : `/${locale}/tools/maze-generator`
-                    );
+                    onNavigate(getMazeToolPath(locale));
                   }}
                   className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
                 >
@@ -1022,11 +1017,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(
-                      locale === 'en'
-                        ? '/tools/math-worksheet-generator'
-                        : `/${locale}/tools/math-worksheet-generator`
-                    );
+                    onNavigate(getMathToolPath(locale));
                   }}
                   className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#FFB703] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
                 >
@@ -1047,11 +1038,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    onNavigate(
-                      locale === 'en'
-                        ? '/tools/lined-paper-generator'
-                        : `/${locale}/tools/lined-paper-generator`
-                    );
+                    onNavigate(getLinedPaperToolPath(locale));
                   }}
                   className="p-4 rounded-xl border border-[#E2E8F0] dark:border-slate-800 hover:border-[#0F1E36] dark:hover:border-[#94B8E5] bg-[#FAF8F5] dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex items-start gap-3"
                 >
@@ -1084,7 +1071,7 @@ export const Header: React.FC<HeaderProps> = ({
           />
           <div
             ref={mobileDrawerRef}
-            className="no-print lg:hidden fixed inset-x-0 top-16 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-4 sm:px-6 py-4 space-y-4 shadow-2xl"
+            className="no-print lg:hidden fixed inset-x-0 top-16 z-40 max-h-[calc(100dvh-4rem)] w-full max-w-full overflow-x-hidden overflow-y-auto bg-white dark:bg-slate-900 border-b border-[#E2E8F0] dark:border-slate-800 px-3.5 sm:px-6 py-4 space-y-4 shadow-2xl"
           >
             <form
               onSubmit={(e) => {
@@ -1170,46 +1157,51 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Dedicated Free Printable Tools section for Mobile & Tablet (< 1024px) */}
             <div className="pt-1 border-t border-[#E2E8F0] dark:border-slate-800">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] mb-2">
-                <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{TOOLS_MENU_HEADING[locale]}</span>
+              <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] min-w-0">
+                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{TOOLS_MENU_HEADING[locale]}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onNavigate(toolsHubPath);
+                  }}
+                  className="text-xs font-extrabold text-[#E63946] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {t.sections.viewAll} →
+                </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   {
+                    routeKey: 'tool-letter-tracing',
                     label: getTracingLocalePack(locale).ui.pageTitle,
-                    path:
-                      locale === 'en'
-                        ? '/tools/letter-tracing-generator'
-                        : `/${locale}/tools/letter-tracing-generator`,
+                    path: getLetterTracingPath(locale),
                     icon: PenTool,
                   },
                   {
+                    routeKey: 'tool-maze',
                     label: getMazeLocalePack(locale).ui.breadcrumbCurrent,
-                    path:
-                      locale === 'en'
-                        ? '/tools/maze-generator'
-                        : `/${locale}/tools/maze-generator`,
+                    path: getMazeToolPath(locale),
                     icon: GitFork,
                   },
                   {
+                    routeKey: 'tool-math',
                     label: getMathLocalePack(locale).ui.breadcrumbCurrent,
-                    path:
-                      locale === 'en'
-                        ? '/tools/math-worksheet-generator'
-                        : `/${locale}/tools/math-worksheet-generator`,
+                    path: getMathToolPath(locale),
                     icon: Calculator,
                   },
                   {
+                    routeKey: 'tool-lined-paper',
                     label: getLinedPaperLocalePack(locale).ui.breadcrumbCurrent,
-                    path:
-                      locale === 'en'
-                        ? '/tools/lined-paper-generator'
-                        : `/${locale}/tools/lined-paper-generator`,
+                    path: getLinedPaperToolPath(locale),
                     icon: Ruler,
                   },
                 ].map((tool) => {
                   const Icon = tool.icon;
+                  const isToolActive = activeRoute === tool.routeKey;
                   return (
                     <button
                       key={tool.path}
@@ -1218,9 +1210,14 @@ export const Header: React.FC<HeaderProps> = ({
                         setMobileMenuOpen(false);
                         onNavigate(tool.path);
                       }}
-                      className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 border border-[#E2E8F0] dark:border-slate-700 text-xs sm:text-sm font-extrabold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 text-left cursor-pointer transition-colors"
+                      aria-current={isToolActive ? 'page' : undefined}
+                      className={`min-w-0 min-h-[44px] px-2.5 sm:px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center gap-2 text-left cursor-pointer transition-colors ${
+                        isToolActive
+                          ? 'bg-[#2A9D8F] border-[#2A9D8F] text-white'
+                          : 'bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 border-[#E2E8F0] dark:border-slate-700 text-[#0F1E36] dark:text-slate-100'
+                      }`}
                     >
-                      <Icon className="w-4 h-4 text-[#2A9D8F] shrink-0" />
+                      <Icon className={`w-4 h-4 shrink-0 ${isToolActive ? 'text-white' : 'text-[#2A9D8F]'}`} />
                       <span className="truncate">{tool.label}</span>
                     </button>
                   );
@@ -1230,13 +1227,14 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
-                { label: t.nav.top, path: `/${locale}/top`, show: true },
-                { label: t.nav.trending, path: `/${locale}/trending`, show: true },
-                { label: t.nav.guides, path: `/${locale}/guides`, show: true },
-                { label: t.nav.holidays, path: `/${locale}/category/holidays`, show: hasHolidays },
-                { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, show: hasWorksheets },
-                { label: t.nav.calendars, path: `/${locale}/category/calendars`, show: hasCalendars },
-                { label: t.nav.forTeachers, path: `/${locale}/category/teachers`, show: hasTeachers },
+                { label: t.nav.top, path: `/${locale}/top`, active: activeRoute === 'top', show: true },
+                { label: t.nav.trending, path: `/${locale}/trending`, active: activeRoute === 'trending', show: true },
+                { label: toolsLabel, path: toolsHubPath, active: isToolsRoute, show: true },
+                { label: t.nav.guides, path: `/${locale}/guides`, active: activeRoute === 'guides' || activeRoute === 'guide', show: true },
+                { label: t.nav.holidays, path: `/${locale}/category/holidays`, active: activeRoute === 'category:holidays', show: hasHolidays },
+                { label: t.nav.worksheets, path: `/${locale}/category/worksheets`, active: activeRoute === 'category:worksheets', show: hasWorksheets },
+                { label: t.nav.calendars, path: `/${locale}/category/calendars`, active: activeRoute === 'category:calendars', show: hasCalendars },
+                { label: t.nav.forTeachers, path: `/${locale}/category/teachers`, active: activeRoute === 'category:teachers', show: hasTeachers },
               ]
                 .filter((item) => item.show)
                 .map((item) => (
@@ -1247,7 +1245,12 @@ export const Header: React.FC<HeaderProps> = ({
                       setMobileMenuOpen(false);
                       onNavigate(item.path);
                     }}
-                    className="min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-sm font-bold text-[#1E293B] dark:text-slate-100 text-left truncate cursor-pointer transition-colors"
+                    aria-current={item.active ? 'page' : undefined}
+                    className={`min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl text-sm font-bold text-left truncate cursor-pointer transition-colors ${
+                      item.active
+                        ? 'bg-[#0F1E36] text-white dark:bg-[#2A9D8F]'
+                        : 'bg-[#FAF8F5] dark:bg-slate-800 hover:bg-[#EFECE6] dark:hover:bg-slate-700 text-[#1E293B] dark:text-slate-100'
+                    }`}
                   >
                     {item.label}
                   </button>

@@ -3294,8 +3294,8 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
               className="h-9 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 hover:border-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Upload className="w-3.5 h-3.5 text-[#6366F1]" />
-              <span className="hidden 2xl:inline">Upload PDF/Image</span>
-              <span className="hidden lg:inline 2xl:hidden">Upload</span>
+              <span className="hidden 2xl:inline">{t.hero.uploadShort}</span>
+              <span className="hidden lg:inline 2xl:hidden">{t.hero.uploadShort}</span>
             </button>
           )}
 
@@ -3451,7 +3451,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                   className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
                 >
                   <FileDown className="w-4 h-4 text-[#2563EB]" />
-                  <span>Download PDF</span>
+                  <span>{t.card.downloadPdf}</span>
                 </button>
               </div>
             )}
@@ -3489,7 +3489,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                     className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 text-[#6366F1]" />
-                    <span>Upload PDF/Image</span>
+                    <span>{t.hero.uploadShort}</span>
                   </button>
                 )}
                 <button
@@ -3535,7 +3535,7 @@ export const ColorOnlineModal: React.FC<ColorOnlineModalProps> = ({
                   className="w-full h-9 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left text-xs font-bold text-[#0F1E36] dark:text-slate-100 flex items-center gap-2 cursor-pointer"
                 >
                   <FileDown className="w-4 h-4 text-[#2563EB]" />
-                  <span>Download PDF</span>
+                  <span>{t.card.downloadPdf}</span>
                 </button>
               </div>
             )}

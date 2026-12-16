@@ -246,10 +246,10 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
   const categoryBasePath = `/${locale}/category/${categoryId}`;
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
       {/* 1. CATEGORY PAGE HEADER SECTION */}
       <section className="bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] border-b border-[#E2E8F0] dark:border-slate-800">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-6 md:pt-8 md:pb-10">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 pt-5 pb-6 md:pt-8 md:pb-10">
           {/* Breadcrumbs: Home / Coloring Pages / <Category> [/ <Sub-Category>] */}
           <nav
             aria-label="Breadcrumb"
@@ -300,8 +300,8 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
           {/* Main Header Layout: Left Editorial Copy & CTAs + Right Category Preview Slider (tablet/desktop only) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-0 md:gap-8 lg:gap-10 items-center">
-            <div className="md:col-span-7">
-              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance">
+            <div className="md:col-span-7 min-w-0">
+              <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance break-words">
                 {headingTitle}
               </h1>
 
@@ -326,13 +326,13 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#E2E8F0] dark:border-slate-800">
               <p className="text-xs sm:text-sm font-bold text-[#0F1E36] dark:text-slate-200 tabular-nums">
                 {visibleSheets.length}{' '}
-                {visibleSheets.length === 1 ? 'Free Page' : 'Free Pages'}
+                {visibleSheets.length === 1 ? t.card.page : t.card.pages}
                 <span className="mx-2 text-[#94A3B8]">•</span>
                 300 DPI PDF
                 <span className="mx-2 text-[#94A3B8]">•</span>
                 {t.pack.usLetter} &amp; A4
                 <span className="mx-2 text-[#94A3B8]">•</span>
-                No Sign-Up
+                {t.hero.trustNoSignUp}
               </p>
 
               <div className="flex lg:hidden items-center gap-2">
@@ -372,12 +372,12 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
             {/* Primary Header Bundler CTAs */}
             {visibleSheets.length > 0 && (
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   disabled={isBundling}
                   onClick={handleDownloadFullPack}
-                  className="h-12 px-6 rounded-xl bg-[#E63946] hover:bg-[#D62839] disabled:opacity-75 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[44px] py-2.5 px-4 sm:px-6 rounded-xl bg-[#E63946] hover:bg-[#D62839] disabled:opacity-75 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer sm:whitespace-nowrap text-center"
                 >
                   {isBundling ? (
                     <>
@@ -406,7 +406,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onAddSheetsToPrintSet(visibleSheets)}
-                  className={`h-12 px-5 rounded-xl border text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`w-full sm:w-auto min-h-[44px] py-2.5 px-4 sm:px-5 rounded-xl border text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer sm:whitespace-nowrap text-center ${
                     allVisibleInPrintSet
                       ? 'bg-[#2A9D8F]/10 border-[#2A9D8F] text-[#115E59] dark:text-teal-300'
                       : 'bg-white dark:bg-slate-900 border-[#CBD5E1] dark:border-slate-700 hover:border-[#0F1E36] dark:hover:border-slate-500 text-[#0F1E36] dark:text-slate-100'
@@ -496,9 +496,9 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
       {/* 2. STICKY SUB-CATEGORY FILTER & JUMP BAR */}
       {(populatedSubcategories.length > 0 || populatedDifficulties.length > 1) && (
         <div className="sticky top-16 z-20 bg-white/95 dark:bg-[#0E1828]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-slate-800 shadow-[0_2px_10px_rgba(15,30,54,0.04)]">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
             {/* Sub-category navigation tabs (clean SEO routes) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0">
+            <div className="w-full lg:w-auto max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
               <button
                 type="button"
                 onClick={() => {
@@ -539,8 +539,8 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
             {/* Difficulty Quick-Filter (Easy / Medium / Detailed — only populated levels shown) */}
             {populatedDifficulties.length > 1 && (
-              <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#64748B] dark:text-slate-400 mr-1 whitespace-nowrap">
+              <div className="w-full lg:w-auto max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0 lg:shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#64748B] dark:text-slate-400 mr-1 whitespace-nowrap shrink-0">
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   Level:
                 </span>
@@ -619,8 +619,8 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                 >
                   {/* Sub-Category Section Header with "+ Add All (Y)" Button */}
                   <div className="mb-5 pb-3 border-b border-[#E2E8F0] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-baseline gap-2.5">
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+                    <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight break-words">
                         {group.name}
                       </h2>
                       {group.sheets.length >= 3 && (

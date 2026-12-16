@@ -143,10 +143,10 @@ export const TopPagesView: React.FC<TopPagesViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
       {/* 1. EDITORIAL HEADER SECTION */}
       <section className="bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] border-b border-[#E2E8F0] dark:border-slate-800">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-8 sm:pt-8 sm:pb-10">
           <nav
             aria-label="Breadcrumb"
             className="mb-4 flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400"
@@ -164,13 +164,13 @@ export const TopPagesView: React.FC<TopPagesViewProps> = ({
             </span>
           </nav>
 
-          <div className="max-w-4xl">
+          <div className="max-w-4xl min-w-0">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D97706] dark:text-[#FFB703]">
               <Trophy className="w-4 h-4" />
               <span>{t.nav.top}</span>
             </div>
 
-            <h1 className="mt-1.5 text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance">
+            <h1 className="mt-1.5 text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.14] text-balance break-words">
               {t.sections.top100} — Free 300 DPI Printable Coloring Pages
             </h1>
 
@@ -250,8 +250,8 @@ export const TopPagesView: React.FC<TopPagesViewProps> = ({
       <main className="flex-1 max-w-[1280px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-12">
         {/* Interactive Category & Difficulty Filter Controls */}
         <div ref={gridTopRef} className="scroll-mt-24 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-slate-800">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-slate-800 min-w-0">
+            <div className="w-full lg:w-auto max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
@@ -281,8 +281,8 @@ export const TopPagesView: React.FC<TopPagesViewProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto">
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#64748B] dark:text-slate-400 mr-1 whitespace-nowrap">
+            <div className="w-full lg:w-auto max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0 lg:shrink-0">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#64748B] dark:text-slate-400 mr-1 whitespace-nowrap shrink-0">
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 Skill level:
               </span>
