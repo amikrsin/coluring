@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Paintbrush, Plus, Check } from 'lucide-react';
+import { Download, Plus, Check } from 'lucide-react';
 import { ColoringSheet, Locale, PaperSize } from '../types';
 import { TranslationDictionary, getText } from '../i18n/translations';
 import { getLineArtDataUri } from '../data/line-art';
@@ -15,7 +15,7 @@ interface SheetCardProps {
   inPrintSet: boolean;
   onOpenSheet: (sheet: ColoringSheet) => void;
   onTogglePrintSet: (sheet: ColoringSheet) => void;
-  onColorOnline: (sheet: ColoringSheet) => void;
+  onColorOnline?: (sheet: ColoringSheet) => void;
 }
 
 export const SheetCard: React.FC<SheetCardProps> = ({
@@ -27,7 +27,6 @@ export const SheetCard: React.FC<SheetCardProps> = ({
   inPrintSet,
   onOpenSheet,
   onTogglePrintSet,
-  onColorOnline,
 }) => {
   const title = getText(sheet.title, locale);
   const pageHref = `/${locale}/page/${sheet.id}`;
@@ -135,7 +134,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
         href={pageHref}
         onClick={handleSheetLinkClick}
         aria-label={`View and download ${title}`}
-        className="relative w-full aspect-[3/4] rounded-lg sm:rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-0.5 sm:p-1.5 flex items-center justify-center overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
+        className="relative w-full aspect-[3/4] rounded-lg sm:rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 hover:border-[#E63946]/70 dark:hover:border-rose-400/70 p-0.5 sm:p-1.5 flex items-center justify-center overflow-hidden cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
       >
         <div
           aria-hidden="true"
@@ -175,7 +174,7 @@ export const SheetCard: React.FC<SheetCardProps> = ({
           <a
             href={pageHref}
             onClick={handleSheetLinkClick}
-            className="hover:text-[#E63946] transition-colors focus-visible:outline-none focus-visible:underline"
+            className="cursor-pointer hover:text-[#E63946] transition-colors focus-visible:outline-none focus-visible:underline"
           >
             {title}
           </a>
@@ -186,28 +185,16 @@ export const SheetCard: React.FC<SheetCardProps> = ({
           <span className="shrink-0">{sheet.ageRange}</span>
         </div>
 
-        {/* Bottom Actions: Sleek Single-Column Vertical Stack */}
-        <div className="mt-auto pt-2 sm:pt-3 flex flex-col gap-1.5 w-full">
-          <button
-            type="button"
-            onClick={() => onColorOnline(sheet)}
-            aria-label={`${t.card.colorOnline}: ${title}`}
-            className="w-full h-7 md:h-9 py-1 px-2.5 md:px-3 rounded-md md:rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 active:bg-rose-600 active:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 dark:hover:bg-rose-500 dark:hover:text-white dark:hover:border-rose-500 text-xs font-medium md:font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Paintbrush className="w-3.5 h-3.5 shrink-0" />
-            <span className="md:hidden">{t.card.colorShort}</span>
-            <span className="hidden md:inline truncate">{t.card.colorOnline}</span>
-          </button>
-
+        {/* Single Clean Download PDF Action Button */}
+        <div className="mt-auto pt-2 sm:pt-3 w-full">
           <a
             href={pageHref}
             onClick={handleSheetLinkClick}
             aria-label={`${t.card.downloadPdf}: ${title}`}
-            className="w-full h-7 md:h-9 py-1 px-2.5 md:px-3 rounded-md md:rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:border-slate-300 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800 text-xs font-medium md:font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            className="w-full h-8 px-2.5 sm:px-3 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs hover:bg-rose-600 hover:border-rose-600 hover:text-white active:bg-rose-700 active:border-rose-700 active:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/35 dark:hover:bg-rose-600 dark:hover:border-rose-600 dark:hover:text-white dark:active:bg-rose-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="md:hidden">PDF</span>
-            <span className="hidden md:inline truncate">{t.card.downloadPdf}</span>
+            <Download className="w-3.5 h-3.5 stroke-[2.2] shrink-0" />
+            <span className="truncate">{t.card.downloadPdf}</span>
           </a>
         </div>
       </div>
