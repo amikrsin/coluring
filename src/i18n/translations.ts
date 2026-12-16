@@ -177,7 +177,7 @@ const EN: TranslationDictionary = {
   hero: {
     title: 'Free Printable Coloring Pages for Kids, Parents & Teachers',
     subtitle: 'Clean printables with no invasive watermarks — instant A4 & US Letter 300 DPI PDFs and an interactive Color Online studio, ready in one click.',
-    searchPlaceholder: 'Search free printable coloring pages, holidays, worksheets...',
+    searchPlaceholder: 'Search coloring pages, holidays, worksheets...',
     searchButton: 'Search',
     popularLabel: 'Popular:',
     freeNote: '100% Free · Instant PDF · A4 & US Letter',

@@ -580,7 +580,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
       )}
 
       {/* MAIN CONTENT BODY */}
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10 space-y-10 sm:space-y-12">
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10 space-y-10 sm:space-y-12">
         {/* Coloring Sheets Grouped by Sub-Category (each section with its own "+ Add All (Y)" button) */}
         {visibleSheets.length === 0 ? (
           <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 text-center">
@@ -623,10 +623,11 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                       <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
                         {group.name}
                       </h2>
-                      <span className="text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400 tabular-nums">
-                        {group.sheets.length}{' '}
-                        {group.sheets.length === 1 ? 'page' : 'pages'}
-                      </span>
+                      {group.sheets.length >= 3 && (
+                        <span className="text-xs sm:text-sm font-semibold text-[#64748B] dark:text-slate-400 tabular-nums">
+                          {group.sheets.length} pages
+                        </span>
+                      )}
                       {showSubcategoryLink && (
                         <a
                           href={`${categoryBasePath}/${group.slug}`}
@@ -672,7 +673,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                   </div>
 
                   {/* Coloring Page Card Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
                     {group.sheets.map((sheet, sheetIdx) => (
                       <SheetCard
                         key={sheet.id}
@@ -713,7 +714,7 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
                   Curated {categoryLabel} Packs ({categoryPacks.length})
                 </h2>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
                 {categoryPacks.map((pack) => (
                   <PackCard
                     key={pack.slug}

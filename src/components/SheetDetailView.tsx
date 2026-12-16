@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
   ChevronDown,
@@ -31,7 +31,12 @@ import { stampPdfBytesWithDomain } from '../utils/print-brand';
 import { hasActivePersonalization } from '../utils/personalize-sheet';
 import { SheetCard } from './SheetCard';
 import { AdSlot } from './AdSlot';
-import { MakeItYoursModal } from './MakeItYoursModal';
+import { LazyChunkErrorBoundary } from './LazyChunkErrorBoundary';
+
+// Lazy-load MakeItYoursModal so personalization canvas code never loads during initial sheet view
+const MakeItYoursModal = lazy(() =>
+  import('./MakeItYoursModal').then((m) => ({ default: m.MakeItYoursModal }))
+);
 
 interface SheetDetailViewProps {
   sheet: ColoringSheet;
@@ -274,7 +279,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
     : categoryPath;
 
   return (
-    <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-2 sm:py-8 print:p-0 print:m-0 print:max-w-none">
+    <main className="flex-1 max-w-[1280px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-8 print:p-0 print:m-0 print:max-w-none">
       {/* Breadcrumb Navigation: Home / Category / Sub-Category (/ Sheet Title on md+) */}
       <nav
         aria-label="Breadcrumb"
@@ -402,12 +407,12 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 </span>
               </button>
 
-              {(!previewSrc || !imgLoaded) && (
-                <div
-                  aria-hidden="true"
-                  className="no-print absolute inset-2 rounded-lg skeleton-shimmer"
-                />
-              )}
+              <div
+                aria-hidden="true"
+                className={`no-print pointer-events-none absolute inset-2 rounded-lg skeleton-shimmer transition-opacity duration-300 ease-out ${
+                  previewSrc && imgLoaded ? 'opacity-0' : 'opacity-100'
+                }`}
+              />
               {previewSrc ? (
                 <button
                   type="button"
@@ -419,7 +424,11 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                     ref={previewImgRef}
                     src={previewSrc}
                     alt={`${title} – Free Printable Coloring Page`}
+                    width={850}
+                    height={1063}
+                    loading="eager"
                     fetchPriority="high"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onLoad={() => setImgLoaded(true)}
                     onError={(e) => {
@@ -429,7 +438,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                       }
                       setImgLoaded(true);
                     }}
-                    className={`print-sheet-image relative w-full h-full object-contain contrast-[1.12] transition-opacity duration-200 ${
+                    className={`print-sheet-image relative w-full h-full object-contain contrast-[1.12] transition-opacity duration-300 ease-out ${
                       imgLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
@@ -816,7 +825,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
             {relatedSheets.slice(0, 8).map((rel) => (
               <SheetCard
                 key={rel.id}
@@ -824,6 +833,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
                 locale={locale}
                 t={t}
                 paperSize={paperSize}
+                priority={false}
                 inPrintSet={printSetIds.has(rel.id)}
                 onOpenSheet={onOpenSheet}
                 onTogglePrintSet={onTogglePrintSet}
@@ -951,6 +961,7 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
             <img
               src={previewSrc}
               alt={`${title} – Full-Screen Printable Coloring Page`}
+              decoding="async"
               onClick={(e) => e.stopPropagation()}
               className="max-h-[70dvh] sm:max-h-[75vh] max-w-full w-auto h-auto object-contain rounded-xl bg-white p-2 sm:p-4 shadow-2xl contrast-[1.12]"
             />
@@ -1005,24 +1016,33 @@ export const SheetDetailView: React.FC<SheetDetailViewProps> = ({
           </div>
         </div>
       )}
-      {/* Make It Yours (Personalize / Add Title) Modal */}
-      <MakeItYoursModal
-        open={makeItYoursOpen}
-        sheet={sheet}
-        sheetTitle={title}
-        paperSize={paperSize}
-        inPrintSet={inPrintSet}
-        savedPersonalization={savedPersonalization}
-        onChangePaperSize={onChangePaperSize}
-        onSaveToPrintSet={(targetSheet, personalization) => {
-          if (onSavePersonalizedToPrintSet) {
-            onSavePersonalizedToPrintSet(targetSheet, personalization);
-          } else if (!inPrintSet) {
-            onTogglePrintSet(targetSheet);
-          }
-        }}
-        onClose={() => setMakeItYoursOpen(false)}
-      />
+      {/* Make It Yours (Personalize / Add Title) Modal — mounted only when opened */}
+      {makeItYoursOpen && (
+        <LazyChunkErrorBoundary
+          label="Personalization Editor"
+          onClose={() => setMakeItYoursOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <MakeItYoursModal
+              open={makeItYoursOpen}
+              sheet={sheet}
+              sheetTitle={title}
+              paperSize={paperSize}
+              inPrintSet={inPrintSet}
+              savedPersonalization={savedPersonalization}
+              onChangePaperSize={onChangePaperSize}
+              onSaveToPrintSet={(targetSheet, personalization) => {
+                if (onSavePersonalizedToPrintSet) {
+                  onSavePersonalizedToPrintSet(targetSheet, personalization);
+                } else if (!inPrintSet) {
+                  onTogglePrintSet(targetSheet);
+                }
+              }}
+              onClose={() => setMakeItYoursOpen(false)}
+            />
+          </Suspense>
+        </LazyChunkErrorBoundary>
+      )}
     </main>
   );
 };

@@ -18,6 +18,7 @@ import {
   Upload,
   Paintbrush,
   BookOpen,
+  Check,
 } from 'lucide-react';
 import {
   CategoryId,
@@ -57,7 +58,7 @@ import { CategoryPageView } from './components/CategoryPageView';
 import { TopPagesView } from './components/TopPagesView';
 import { TrendingPagesView } from './components/TrendingPagesView';
 import { PaginationBar } from './components/PaginationBar';
-import { ColorOnlineModal } from './components/ColorOnlineModal';
+import { LazyChunkErrorBoundary } from './components/LazyChunkErrorBoundary';
 import { PrintSetDrawer } from './components/PrintSetDrawer';
 import { FloatingPrintSetBar } from './components/FloatingPrintSetBar';
 import { FaqSection } from './components/FaqSection';
@@ -77,6 +78,8 @@ import { getLinedPaperLocalePack, getLinedPaperToolPath } from './data/lined-pap
 import { MazeGeneratorView } from './components/MazeGeneratorView';
 import { MathWorksheetGeneratorView } from './components/MathWorksheetGeneratorView';
 import { LinedPaperGeneratorView } from './components/LinedPaperGeneratorView';
+import { WorksheetGeneratorsSection } from './components/WorksheetGeneratorsSection';
+import { UploadLineCleanModal } from './components/UploadLineCleanModal';
 import {
   GuidesDocument,
   loadGuidesDocument,
@@ -94,6 +97,13 @@ import {
 const AdminDashboard = lazy(() =>
   import('./components/admin/AdminDashboard').then((m) => ({
     default: m.AdminDashboard,
+  }))
+);
+
+// Lazy-load ColorOnlineModal so canvas/line-art mask processing only loads when the studio is opened
+const ColorOnlineModal = lazy(() =>
+  import('./components/ColorOnlineModal').then((m) => ({
+    default: m.ColorOnlineModal,
   }))
 );
 
@@ -358,6 +368,11 @@ export default function App() {
   const [heroSearch, setHeroSearch] = useState('');
   const [searchPage, setSearchPage] = useState(1);
   const [activeSheetModal, setActiveSheetModal] = useState<ColoringSheet | null>(null);
+  const [pendingImageUpload, setPendingImageUpload] = useState<{
+    fileName: string;
+    cleanName: string;
+    dataUrl: string;
+  } | null>(null);
   const [printTrayOpen, setPrintTrayOpen] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState<boolean>(
     () => loadCookieConsent() === null
@@ -409,44 +424,118 @@ export default function App() {
     const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
     const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 120);
 
-    if (isPdf) {
-      const arrayBuffer = await file.arrayBuffer();
+    try {
+      if (isPdf) {
+        const arrayBuffer = await file.arrayBuffer();
+        const customSheet: ColoringSheet = {
+          id: `upload-${Date.now()}`,
+          packSlug: 'custom-upload',
+          title: { en: cleanName || 'Uploaded PDF Coloring Sheet' },
+          description: { en: 'Uploaded PDF rendered locally with automatic black-outline detection.' },
+          category: 'holidays',
+          difficulty: 'medium',
+          ageRange: 'All Ages',
+          tags: ['pdf', 'upload'],
+          views: 1,
+          upvotes: 0,
+          downvotes: 0,
+          weeklyGrowthPct: 0,
+          createdAt: new Date().toISOString().split('T')[0],
+          thumbnailUrl: '',
+          lineArtUrl: '',
+          uploadedFile: {
+            kind: 'pdf',
+            arrayBuffer,
+            fileName: file.name,
+          },
+          pdfUrls: { a4: '#', letter: '#' },
+        };
+        setActiveSheetModal(customSheet);
+      } else {
+        const isSvg = file.type === 'image/svg+xml' || lowerName.endsWith('.svg');
+        if (isSvg) {
+          const rawSvg = await file.text();
+          const parser = new DOMParser();
+          const svgDoc = parser.parseFromString(rawSvg, 'image/svg+xml');
+          const rootEl = svgDoc.documentElement;
+          if (!rootEl || rootEl.nodeName.toLowerCase() !== 'svg' || svgDoc.querySelector('parsererror')) {
+            return;
+          }
+          svgDoc.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((el) => el.remove());
+          svgDoc.querySelectorAll('*').forEach((el) => {
+            for (const attr of Array.from(el.attributes)) {
+              const name = attr.name.toLowerCase();
+              const val = attr.value.trim().toLowerCase();
+              if (
+                name.startsWith('on') ||
+                ((name === 'href' || name === 'xlink:href') &&
+                  (val.startsWith('javascript:') || val.startsWith('vbscript:') || val.startsWith('data:text/html')))
+              ) {
+                el.removeAttribute(attr.name);
+              }
+            }
+          });
+          const sanitizedSvg = new XMLSerializer().serializeToString(svgDoc);
+          const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sanitizedSvg)}`;
+          const customSheet: ColoringSheet = {
+            id: `upload-${Date.now()}`,
+            packSlug: 'custom-upload',
+            title: { en: cleanName || 'Uploaded Coloring Sheet' },
+            description: { en: 'Uploaded line-art image with automatic outline detection.' },
+            category: 'holidays',
+            difficulty: 'medium',
+            ageRange: 'All Ages',
+            tags: ['image', 'upload'],
+            views: 1,
+            upvotes: 0,
+            downvotes: 0,
+            weeklyGrowthPct: 0,
+            createdAt: new Date().toISOString().split('T')[0],
+            thumbnailUrl: dataUrl,
+            lineArtUrl: dataUrl,
+            uploadedFile: {
+              kind: 'image',
+              dataUrl,
+              fileName: file.name,
+            },
+            pdfUrls: { a4: '#', letter: '#' },
+          };
+          setActiveSheetModal(customSheet);
+        } else {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Failed to read image'));
+            reader.readAsDataURL(file);
+          });
+          if (!/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(dataUrl)) {
+            return;
+          }
+          // Show the Auto-Clean Lines preview modal so phone photos & scans can be thresholded before coloring
+          setPendingImageUpload({
+            fileName: file.name,
+            cleanName: cleanName || 'Uploaded Coloring Sheet',
+            dataUrl,
+          });
+        }
+      }
+    } catch {
+      // Ignore malformed/unreadable uploads cleanly
+    }
+  }, []);
+
+  const handleConfirmUploadedImage = useCallback(
+    (finalDataUrl: string, cleaned: boolean) => {
+      if (!pendingImageUpload) return;
       const customSheet: ColoringSheet = {
         id: `upload-${Date.now()}`,
         packSlug: 'custom-upload',
-        title: { en: cleanName || 'Uploaded PDF Coloring Sheet' },
-        description: { en: 'Uploaded PDF rendered locally with automatic black-outline detection.' },
-        category: 'holidays',
-        difficulty: 'medium',
-        ageRange: 'All Ages',
-        tags: ['pdf', 'upload'],
-        views: 1,
-        upvotes: 0,
-        downvotes: 0,
-        weeklyGrowthPct: 0,
-        createdAt: new Date().toISOString().split('T')[0],
-        thumbnailUrl: '',
-        lineArtUrl: '',
-        uploadedFile: {
-          kind: 'pdf',
-          arrayBuffer,
-          fileName: file.name,
+        title: { en: pendingImageUpload.cleanName },
+        description: {
+          en: cleaned
+            ? 'Uploaded photo cleaned to crisp black-and-white outlines for Paint Bucket coloring.'
+            : 'Uploaded line-art image with automatic outline detection.',
         },
-        pdfUrls: { a4: '#', letter: '#' },
-      };
-      setActiveSheetModal(customSheet);
-    } else {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read image'));
-        reader.readAsDataURL(file);
-      });
-      const customSheet: ColoringSheet = {
-        id: `upload-${Date.now()}`,
-        packSlug: 'custom-upload',
-        title: { en: cleanName || 'Uploaded Coloring Sheet' },
-        description: { en: 'Uploaded line-art image with automatic outline detection.' },
         category: 'holidays',
         difficulty: 'medium',
         ageRange: 'All Ages',
@@ -456,18 +545,20 @@ export default function App() {
         downvotes: 0,
         weeklyGrowthPct: 0,
         createdAt: new Date().toISOString().split('T')[0],
-        thumbnailUrl: dataUrl,
-        lineArtUrl: dataUrl,
+        thumbnailUrl: finalDataUrl,
+        lineArtUrl: finalDataUrl,
         uploadedFile: {
           kind: 'image',
-          dataUrl,
-          fileName: file.name,
+          dataUrl: finalDataUrl,
+          fileName: pendingImageUpload.fileName,
         },
         pdfUrls: { a4: '#', letter: '#' },
       };
+      setPendingImageUpload(null);
       setActiveSheetModal(customSheet);
-    }
-  }, []);
+    },
+    [pendingImageUpload]
+  );
 
   const locale = route.locale;
   const t = TRANSLATIONS[locale] || TRANSLATIONS.en;
@@ -1740,16 +1831,40 @@ export default function App() {
           />
         </Suspense>
         {activeSheetModal && (
-          <ColorOnlineModal
-            sheet={activeSheetModal}
-            availableSheets={catalog.sheets}
-            locale={locale}
-            t={t}
-            paperSize={paperSize}
+          <LazyChunkErrorBoundary
+            label="Color Online Studio"
             onClose={() => setActiveSheetModal(null)}
-            onUploadFile={handleUploadCustomFile}
-            onNewBlankPage={openBlankCanvas}
-            onSelectSheet={openColorOnline}
+          >
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-50 bg-[#0F1E36]/80 backdrop-blur-xs flex items-center justify-center">
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 px-6 py-4 shadow-xl border border-[#E2E8F0] dark:border-slate-700 text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                    Opening Color Online Studio...
+                  </div>
+                </div>
+              }
+            >
+              <ColorOnlineModal
+                sheet={activeSheetModal}
+                availableSheets={catalog.sheets}
+                locale={locale}
+                t={t}
+                paperSize={paperSize}
+                onClose={() => setActiveSheetModal(null)}
+                onUploadFile={handleUploadCustomFile}
+                onNewBlankPage={openBlankCanvas}
+                onSelectSheet={openColorOnline}
+              />
+            </Suspense>
+          </LazyChunkErrorBoundary>
+        )}
+        {pendingImageUpload && (
+          <UploadLineCleanModal
+            open={true}
+            fileName={pendingImageUpload.fileName}
+            imageDataUrl={pendingImageUpload.dataUrl}
+            onCancel={() => setPendingImageUpload(null)}
+            onConfirm={handleConfirmUploadedImage}
           />
         )}
       </>
@@ -2041,7 +2156,7 @@ export default function App() {
 
       {/* VIEW 4B: SEARCH RESULTS */}
       {route.view === 'search' && (
-        <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <main className="flex-1 max-w-[1280px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-10">
           <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="max-w-3xl">
               <div className="flex items-center gap-2 text-xs font-extrabold text-[#2A9D8F]">
@@ -2067,7 +2182,7 @@ export default function App() {
               <h2 className="text-lg font-extrabold text-[#0F1E36] dark:text-white mb-4">
                 Collections ({filteredCategoryPacks.length})
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
                 {filteredCategoryPacks.map((pack) => (
                   <PackCard
                     key={pack.slug}
@@ -2100,7 +2215,7 @@ export default function App() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
                   {filteredCategorySheets
                     .slice((searchPage - 1) * 24, searchPage * 24)
                     .map((sheet) => (
@@ -2136,20 +2251,20 @@ export default function App() {
       {/* VIEW 5: HOMEPAGE */}
       {(route.view === 'home' || (route.view === 'pack' && !activePack)) && (
         <div className="flex-1">
-          {/* Playful Craft Hero Search Section */}
-          <section className="relative overflow-hidden bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] pt-10 pb-10 sm:pt-14 sm:pb-12">
-            <div className="max-w-[920px] mx-auto px-4 sm:px-6 text-center">
-              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.15]">
+          {/* Playful Craft Hero Search Section (Compact on Mobile so Artwork Peeks Above the Fold) */}
+          <section className="relative overflow-hidden bg-gradient-to-b from-[#FFFDF9] to-[#FAF8F5] dark:from-[#0F1E36] dark:to-[#0B1320] pt-4 pb-3.5 sm:pt-12 sm:pb-9">
+            <div className="max-w-[920px] mx-auto px-3 sm:px-6 text-center">
+              <h1 className="text-[22px] sm:text-4xl lg:text-[42px] font-extrabold text-[#0F1E36] dark:text-white tracking-tight leading-[1.15]">
                 {t.hero.title}
               </h1>
-              <p className="mt-3.5 text-sm sm:text-base text-[#475569] dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
+              <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-[#475569] dark:text-slate-300 max-w-2xl mx-auto leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
                 {t.hero.subtitle}
               </p>
 
               {/* Prominent Pill Search Input */}
               <form
                 onSubmit={handleHeroSearchSubmit}
-                className="mt-7 max-w-2xl mx-auto relative flex items-center"
+                className="mt-3 sm:mt-6 max-w-2xl mx-auto relative flex items-center"
               >
                 <input
                   type="search"
@@ -2157,24 +2272,24 @@ export default function App() {
                   onChange={(e) => setHeroSearch(e.target.value)}
                   placeholder={
                     locale === 'en'
-                      ? `Search ${catalog.sheets.length} free printable coloring pages, holidays, worksheets...`
+                      ? 'Search coloring pages, holidays, worksheets...'
                       : t.hero.searchPlaceholder
                   }
                   aria-label={t.hero.searchPlaceholder}
-                  className="w-full h-13 sm:h-14 pl-6 pr-32 rounded-full bg-white dark:bg-slate-900 border-2 border-[#E2E8F0] dark:border-slate-700 focus:border-[#E63946] dark:focus:border-[#E63946] text-[#1E293B] dark:text-slate-100 placeholder:text-[#64748B] text-sm sm:text-base font-medium shadow-sm focus:outline-none transition-colors"
+                  className="w-full h-11 sm:h-14 pl-4 sm:pl-6 pr-24 sm:pr-32 rounded-full bg-white dark:bg-slate-900 border-2 border-[#E2E8F0] dark:border-slate-700 focus:border-[#E63946] dark:focus:border-[#E63946] text-[#1E293B] dark:text-slate-100 placeholder:text-[#64748B] text-xs sm:text-base font-medium shadow-sm focus:outline-none transition-colors"
                 />
                 <button
                   type="submit"
-                  className="absolute right-1.5 h-10 sm:h-11 px-5 sm:px-6 rounded-full bg-[#E63946] hover:bg-[#D62839] text-white text-sm font-extrabold flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
+                  className="absolute right-1.5 h-8 sm:h-11 px-3.5 sm:px-6 rounded-full bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer shadow-sm"
                 >
-                  <Search className="w-4 h-4" />
+                  <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>{t.hero.searchButton}</span>
                 </button>
               </form>
 
-              {/* Clickable Popular Search Tags */}
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <span className="text-xs font-bold text-[#64748B] dark:text-slate-400 mr-1">
+              {/* Single-Row Horizontal Scrollable Popular Chips on Mobile, Centered Wrap on Desktop */}
+              <div className="mt-2.5 sm:mt-4 flex items-center justify-start sm:justify-center sm:flex-wrap gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar whitespace-nowrap -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5">
+                <span className="text-[11px] sm:text-xs font-bold text-[#64748B] dark:text-slate-400 mr-0.5 shrink-0">
                   {t.hero.popularLabel}
                 </span>
                 {POPULAR_TAGS.map((tag) => (
@@ -2182,15 +2297,15 @@ export default function App() {
                     key={tag.query}
                     type="button"
                     onClick={() => navigate(`/${locale}/search?q=${encodeURIComponent(tag.query)}`)}
-                    className="h-8 px-3.5 rounded-full bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F] hover:text-[#2A9D8F] dark:hover:border-[#6FD8C8] dark:hover:text-[#6FD8C8] text-xs font-bold text-[#1E293B] dark:text-slate-200 transition-colors cursor-pointer"
+                    className="shrink-0 h-7 sm:h-8 px-3 sm:px-3.5 rounded-full bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700 hover:border-[#2A9D8F] hover:text-[#2A9D8F] dark:hover:border-[#6FD8C8] dark:hover:text-[#6FD8C8] text-[11px] sm:text-xs font-bold text-[#1E293B] dark:text-slate-200 transition-colors cursor-pointer"
                   >
                     {tag.label[locale] || tag.label.en}
                   </button>
                 ))}
               </div>
 
-              {/* Direct Color Online & Custom Upload Bar */}
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {/* Compact Direct Color Online & Custom Upload Bar */}
+              <div className="mt-2.5 sm:mt-5 grid grid-cols-2 sm:inline-flex items-center justify-center gap-2 sm:gap-3 max-w-md sm:max-w-none mx-auto">
                 <input
                   ref={heroUploadRef}
                   type="file"
@@ -2205,19 +2320,37 @@ export default function App() {
                 <button
                   type="button"
                   onClick={openBlankCanvas}
-                  className="h-10 px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors shadow-sm cursor-pointer"
+                  className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-[#E63946] hover:bg-[#D62839] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                 >
-                  <Paintbrush className="w-4 h-4" />
-                  <span>{t.card.colorOnline}</span>
+                  <Paintbrush className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                  <span className="truncate">{t.card.colorOnline}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => heroUploadRef.current?.click()}
-                  className="h-10 px-4 rounded-xl bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 hover:border-[#2A9D8F] text-[#0F1E36] dark:text-slate-100 text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  className="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 hover:border-[#2A9D8F] text-[#0F1E36] dark:text-slate-100 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Upload className="w-4 h-4 text-[#2A9D8F]" />
-                  <span>{t.hero.uploadToColor}</span>
+                  <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2A9D8F] shrink-0" />
+                  <span className="sm:hidden truncate">Upload PDF / Photo</span>
+                  <span className="hidden sm:inline">{t.hero.uploadToColor}</span>
                 </button>
+              </div>
+
+              {/* Global Trust Strip (Replaces Repetitive Card Spec Taglines) */}
+              <div className="mt-3 sm:mt-5 pt-2.5 sm:pt-3.5 border-t border-[#E2E8F0]/80 dark:border-slate-800/80 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs font-semibold text-[#475569] dark:text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3 h-3 text-[#2A9D8F] dark:text-[#6FD8C8]" />
+                  <span>100% Free</span>
+                </span>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3 h-3 text-[#2A9D8F] dark:text-[#6FD8C8]" />
+                  <span>300 DPI Print-Ready PDF</span>
+                </span>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
+                <span>US Letter &amp; A4</span>
+                <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">•</span>
+                <span>No Sign-Up</span>
               </div>
             </div>
           </section>
@@ -2231,31 +2364,31 @@ export default function App() {
           />
 
           {/* Section 1: Trending This Week */}
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-4">
-            <div className="flex items-end justify-between gap-4 mb-6">
+          <section className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-9 pb-4">
+            <div className="flex items-end justify-between gap-4 mb-3 sm:mb-6">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#38B000]">
-                  <TrendingUp className="w-4 h-4" />
+                <div className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#38B000]">
+                  <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>{t.nav.trending}</span>
                 </div>
-                <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+                <h2 className="mt-0.5 sm:mt-1 text-xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
                   {t.sections.trendingThisWeek}
                 </h2>
-                <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+                <p className="hidden sm:block mt-1 text-sm text-[#64748B] dark:text-slate-400">
                   {t.sections.trendingSub}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => navigate(`/${locale}/trending`)}
-                className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#E63946] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#E63946] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>{t.sections.viewAll}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
               {catalog.trendingPacks.slice(0, 4).map((pack, idx) => (
                 <PackCard
                   key={pack.slug}
@@ -2273,7 +2406,7 @@ export default function App() {
           <AdSlot slotId="home-after-trending" format="leaderboard" />
 
           {/* Section 2: New Coloring Pages (Illustrated Coloring Sheets Only) */}
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <section className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
@@ -2292,15 +2425,15 @@ export default function App() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {homeNewSheets.map((sheet, idx) => (
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
+              {homeNewSheets.map((sheet) => (
                 <SheetCard
                   key={sheet.id}
                   sheet={sheet}
                   locale={locale}
                   t={t}
                   paperSize={paperSize}
-                  priority={idx < 4}
+                  priority={false}
                   inPrintSet={printSetSet.has(sheet.id)}
                   onOpenSheet={openSheetPage}
                   onTogglePrintSet={togglePrintSet}
@@ -2313,7 +2446,7 @@ export default function App() {
           <AdSlot slotId="home-after-new" format="inline" />
 
           {/* Section 3: Most Popular Coloring Pages (Exact #1–#4 Sync with /top) */}
-          <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <section className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-6">
             <div className="flex items-end justify-between gap-4 mb-6">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D97706] dark:text-[#FFB703]">
@@ -2337,7 +2470,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
               {homePopularSheets.map((sheet, idx) => (
                 <SheetCard
                   key={sheet.id}
@@ -2355,9 +2488,12 @@ export default function App() {
             </div>
           </section>
 
+          {/* Section 3.4: Free Interactive Worksheet Generators (4 Live Tools) */}
+          <WorksheetGeneratorsSection locale={locale} onNavigate={navigate} />
+
           {/* Section 3.5: Dedicated Printable Worksheets & Tracing Row (Separated from Coloring Feeds) */}
           {homeWorksheetSheets.length > 0 && (
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <section className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-6">
               <div className="flex items-end justify-between gap-4 mb-6">
                 <div>
                   <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
@@ -2381,7 +2517,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
                 {homeWorksheetSheets.map((sheet) => (
                   <SheetCard
                     key={sheet.id}
@@ -2399,48 +2535,56 @@ export default function App() {
             </section>
           )}
 
-          {/* Section 4: Browse by Theme Directory (Populated Categories Only) */}
-          {populatedCategories.length > 0 && (
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-              <div className="mb-6">
-                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
-                  <Layers className="w-4 h-4" />
-                  <span>{t.sections.directoryBadge}</span>
+          {/* Section 4: Browse by Theme Directory (Hide Thin Categories < 3 Pages When Fuller Themes Exist) */}
+          {populatedCategories.length > 0 && (() => {
+            const richCategories = populatedCategories.filter((c) => c.count >= 3);
+            const visibleThemeCategories =
+              richCategories.length > 0 ? richCategories : populatedCategories;
+            return (
+              <section className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-10">
+                <div className="mb-6">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2A9D8F] dark:text-[#6FD8C8]">
+                    <Layers className="w-4 h-4" />
+                    <span>{t.sections.directoryBadge}</span>
+                  </div>
+                  <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
+                    {t.sections.browseByTheme}
+                  </h2>
+                  <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+                    {t.sections.browseByThemeSub}
+                  </p>
                 </div>
-                <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[#0F1E36] dark:text-white tracking-tight">
-                  {t.sections.browseByTheme}
-                </h2>
-                <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
-                  {t.sections.browseByThemeSub}
-                </p>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-                {populatedCategories.map((catItem) => (
-                  <button
-                    key={catItem.id}
-                    type="button"
-                    onClick={() => navigate(`/${locale}/category/${catItem.id}`)}
-                    className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] dark:hover:border-[#E63946] paper-card-shadow text-left transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between"
-                  >
-                    <div className="text-sm sm:text-base font-extrabold text-[#0F1E36] dark:text-white group-hover:text-[#E63946] transition-colors">
-                      {catItem.label}
-                    </div>
-                    <div className="mt-3 flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
-                      <span>
-                        {catItem.count} {catItem.count === 1 ? t.card.page : t.card.pages}
-                      </span>
-                      <ArrowRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 group-hover:text-[#E63946] transition-all" />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+                  {visibleThemeCategories.map((catItem) => (
+                    <button
+                      key={catItem.id}
+                      type="button"
+                      onClick={() => navigate(`/${locale}/category/${catItem.id}`)}
+                      className="group p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 hover:border-[#E63946] dark:hover:border-[#E63946] paper-card-shadow text-left transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between"
+                    >
+                      <div className="text-sm sm:text-base font-extrabold text-[#0F1E36] dark:text-white group-hover:text-[#E63946] transition-colors">
+                        {catItem.label}
+                      </div>
+                      <div className="mt-3 flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+                        <span>
+                          {catItem.count >= 3
+                            ? `${catItem.count} ${t.card.pages}`
+                            : t.sections.viewAll}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 group-hover:text-[#E63946] transition-all" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Section 5: Original Coloring & Printable Guides (Editorial Content) */}
           <ColoringGuidesSection
             guides={guidesDoc.guides}
+            locale={locale}
             onOpenGuide={(slug) => navigate(`/${locale}/guides/${slug}`)}
             onViewAllGuides={() => navigate(`/${locale}/guides`)}
           />
@@ -2459,18 +2603,44 @@ export default function App() {
         onOpenCookieSettings={() => setCookieBannerVisible(true)}
       />
 
-      {/* Interactive HTML5 Canvas Color Online Studio */}
+      {/* Interactive HTML5 Canvas Color Online Studio — lazy-loaded on demand */}
       {activeSheetModal && (
-        <ColorOnlineModal
-          sheet={activeSheetModal}
-          availableSheets={catalog.sheets}
-          locale={locale}
-          t={t}
-          paperSize={paperSize}
+        <LazyChunkErrorBoundary
+          label="Color Online Studio"
           onClose={() => setActiveSheetModal(null)}
-          onUploadFile={handleUploadCustomFile}
-          onNewBlankPage={openBlankCanvas}
-          onSelectSheet={openColorOnline}
+        >
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[#0F1E36]/80 backdrop-blur-xs flex items-center justify-center">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 px-6 py-4 shadow-xl border border-[#E2E8F0] dark:border-slate-700 text-sm font-extrabold text-[#0F1E36] dark:text-white">
+                  Opening Color Online Studio...
+                </div>
+              </div>
+            }
+          >
+            <ColorOnlineModal
+              sheet={activeSheetModal}
+              availableSheets={catalog.sheets}
+              locale={locale}
+              t={t}
+              paperSize={paperSize}
+              onClose={() => setActiveSheetModal(null)}
+              onUploadFile={handleUploadCustomFile}
+              onNewBlankPage={openBlankCanvas}
+              onSelectSheet={openColorOnline}
+            />
+          </Suspense>
+        </LazyChunkErrorBoundary>
+      )}
+
+      {/* Auto-Clean Lines Preview Modal for Custom Photo / Image Uploads */}
+      {pendingImageUpload && (
+        <UploadLineCleanModal
+          open={true}
+          fileName={pendingImageUpload.fileName}
+          imageDataUrl={pendingImageUpload.dataUrl}
+          onCancel={() => setPendingImageUpload(null)}
+          onConfirm={handleConfirmUploadedImage}
         />
       )}
 

@@ -181,6 +181,8 @@ export const GuidesListingView: React.FC<GuidesListingViewProps> = ({
                     src={coverSrc}
                     alt={guide.featuredImageAlt || guide.title}
                     loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                   />
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#0F1E36]/90 text-white text-[11px] font-extrabold backdrop-blur-xs">

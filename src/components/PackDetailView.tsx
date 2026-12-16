@@ -208,7 +208,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
   const allInSet = pack.sheets.length > 0 && pack.sheets.every((s) => printSetIds.has(s.id));
 
   return (
-    <main className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-8">
+    <main className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-8">
       {/* Breadcrumb Navigation: Single clean line on mobile (← Home / Category) */}
       <nav
         aria-label="Breadcrumb"
@@ -239,16 +239,14 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
           <div className="max-w-3xl">
             {/* Compact single metadata line without redundant category name */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#2A9D8F] dark:text-[#6FD8C8]">
-              <span className="tabular-nums">
-                {pack.sheets.length}{' '}
-                {pack.sheets.length === 1
-                  ? locale === 'en'
-                    ? 'printable sheet'
-                    : t.card.page
-                  : locale === 'en'
-                    ? 'printable sheets'
-                    : t.pack.sheetsInPack}
-              </span>
+              {pack.sheets.length >= 3 ? (
+                <span className="tabular-nums">
+                  {pack.sheets.length}{' '}
+                  {locale === 'en' ? 'printable sheets' : t.pack.sheetsInPack}
+                </span>
+              ) : (
+                <span>{locale === 'en' ? 'Printable Collection' : t.pack.sheetsInPack}</span>
+              )}
               <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
               <span className="text-[#475569] dark:text-slate-300">
                 {locale === 'en' ? 'Free 300 DPI PDF' : t.card.freePdfSpec}
@@ -365,7 +363,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
 
       {/* Responsive Coloring Sheets Grid */}
       <section className="mt-4 sm:mt-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
           {pack.sheets.map((sheet, idx) => (
             <SheetCard
               key={sheet.id}
@@ -435,7 +433,7 @@ export const PackDetailView: React.FC<PackDetailViewProps> = ({
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F1E36] dark:text-white mb-5">
             {t.pack.relatedPacks}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 md:gap-6">
             {relatedPacks.map((rel) => (
               <PackCard
                 key={rel.slug}

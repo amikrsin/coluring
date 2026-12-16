@@ -62,6 +62,10 @@ export interface AssetsFetcherLike {
   fetch(request: Request): Promise<Response>;
 }
 
+export interface ExecutionContextLike {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export interface CloudflareEnv {
   ASSETS?: AssetsFetcherLike;
   COLORING_BUCKET?: R2BucketLike;
@@ -71,6 +75,53 @@ export interface CloudflareEnv {
   ADMIN_PIN?: string;
   ADMIN_SESSION_SECRET?: string;
   [key: string]: unknown;
+}
+
+interface EdgeCacheStorageLike {
+  default?: Cache;
+}
+
+function getDefaultEdgeCache(): Cache | null {
+  try {
+    const cacheStorage = (globalThis as unknown as { caches?: EdgeCacheStorageLike }).caches;
+    return cacheStorage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeEtagValue(tag: string): string {
+  return tag.trim().replace(/^W\//i, '');
+}
+
+function isEtagMatch(ifNoneMatch: string | null, etag: string | null): boolean {
+  if (!ifNoneMatch || !etag) return false;
+  const trimmed = ifNoneMatch.slice(0, 512).trim();
+  if (!trimmed) return false;
+  if (trimmed === '*') return true;
+  const target = normalizeEtagValue(etag);
+  return trimmed
+    .split(',')
+    .slice(0, 16)
+    .some((candidate) => normalizeEtagValue(candidate) === target);
+}
+
+const CDN_VERSION_TAG_RE = /^[a-z0-9_-]{1,32}$/i;
+
+function buildCanonicalCdnCacheKey(url: URL, objectKey: string): Request {
+  const canonicalUrl = new URL(`/cdn/${objectKey}`, url.origin);
+  const rawVersion = url.searchParams.get('v')?.trim() || '';
+  if (rawVersion && CDN_VERSION_TAG_RE.test(rawVersion)) {
+    canonicalUrl.searchParams.set('v', rawVersion);
+  }
+  return new Request(canonicalUrl.toString(), { method: 'GET' });
+}
+
+function scheduleBackground(ctx: ExecutionContextLike | undefined, task: Promise<unknown>): void {
+  const safeTask = task.catch(() => {});
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(safeTask);
+  }
 }
 
 function resolveR2Bucket(env: CloudflareEnv): R2BucketLike | undefined {
@@ -687,7 +738,8 @@ function resolvePreferredLocaleFromHeader(acceptLanguage: string | null): Locale
 
 export async function handleEdgeRequest(
   request: Request,
-  env: CloudflareEnv = {}
+  env: CloudflareEnv = {},
+  ctx?: ExecutionContextLike
 ): Promise<Response> {
   const r2Bucket = resolveR2Bucket(env);
   const d1Db = resolveD1Database(env);
@@ -1071,16 +1123,24 @@ export async function handleEdgeRequest(
             kindParam === 'webp'
               ? {
                   contentType: 'image/webp',
-                  cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+                  cacheControl: 'public, max-age=31536000, immutable',
                 }
               : {
                   contentType: 'application/pdf',
-                  cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+                  cacheControl: 'public, max-age=31536000, immutable',
                   contentDisposition: `attachment; filename="clorzilla-${slug}.pdf"`,
                 },
         });
       } catch {
         return adminJsonResponse({ error: 'Storage write failed. Please try again.' }, 500);
+      }
+
+      const edgeCache = getDefaultEdgeCache();
+      if (edgeCache) {
+        const unversionedKey = new Request(new URL(`/cdn/${key}`, url.origin).toString(), {
+          method: 'GET',
+        });
+        scheduleBackground(ctx, edgeCache.delete(unversionedKey));
       }
 
       const versionTag = Date.now().toString(36);
@@ -1177,19 +1237,34 @@ export async function handleEdgeRequest(
       await r2Bucket.put(webpKey, webpBuf, {
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+          cacheControl: 'public, max-age=31536000, immutable',
         },
       });
 
       await r2Bucket.put(pdfKey, pdfBuf, {
         httpMetadata: {
           contentType: 'application/pdf',
-          cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+          cacheControl: 'public, max-age=31536000, immutable',
           contentDisposition: `attachment; filename="clorzilla-${slug}.pdf"`,
         },
       });
     } catch {
       return adminJsonResponse({ error: 'Storage write failed. Please try again.' }, 500);
+    }
+
+    const uploadEdgeCache = getDefaultEdgeCache();
+    if (uploadEdgeCache) {
+      scheduleBackground(
+        ctx,
+        Promise.all([
+          uploadEdgeCache.delete(
+            new Request(new URL(`/cdn/${webpKey}`, url.origin).toString(), { method: 'GET' })
+          ),
+          uploadEdgeCache.delete(
+            new Request(new URL(`/cdn/${pdfKey}`, url.origin).toString(), { method: 'GET' })
+          ),
+        ])
+      );
     }
 
     const versionTag = Date.now().toString(36);
@@ -1206,7 +1281,7 @@ export async function handleEdgeRequest(
     });
   }
 
-  // 1. Cloudflare R2 CDN Proxy Route: GET / HEAD /cdn/*
+  // 1. Cloudflare R2 CDN Proxy Route with Edge Cache (caches.default) + ETag: GET / HEAD /cdn/*
   if (path.startsWith('/cdn/') && (request.method === 'GET' || request.method === 'HEAD')) {
     let objectKey = path.replace(/^\/cdn\//, '').replace(/^\/+/, '');
     try {
@@ -1225,6 +1300,65 @@ export async function handleEdgeRequest(
       return jsonResponse({ error: 'Invalid asset path' }, 400);
     }
 
+    const edgeCache = getDefaultEdgeCache();
+    const cacheKey = buildCanonicalCdnCacheKey(url, objectKey);
+    const ifNoneMatch = request.headers.get('if-none-match');
+    const isHead = request.method === 'HEAD';
+
+    const buildNotModifiedResponse = (sourceHeaders: Headers): Response => {
+      const notModifiedHeaders = new Headers();
+      const etagVal = sourceHeaders.get('etag');
+      const cacheControlVal = sourceHeaders.get('cache-control');
+      if (etagVal) notModifiedHeaders.set('ETag', etagVal);
+      if (cacheControlVal) notModifiedHeaders.set('Cache-Control', cacheControlVal);
+      notModifiedHeaders.set('Access-Control-Allow-Origin', '*');
+      notModifiedHeaders.set('X-Content-Type-Options', 'nosniff');
+      return new Response(null, { status: 304, headers: notModifiedHeaders });
+    };
+
+    const finalizeCacheableResponse = (response: Response): Response => {
+      if (edgeCache && response.status === 200) {
+        scheduleBackground(ctx, edgeCache.put(cacheKey, response.clone()));
+      }
+      if (isEtagMatch(ifNoneMatch, response.headers.get('etag'))) {
+        if (response.body) {
+          void response.body.cancel().catch(() => {});
+        }
+        return buildNotModifiedResponse(response.headers);
+      }
+      if (isHead) {
+        if (response.body) {
+          void response.body.cancel().catch(() => {});
+        }
+        return new Response(null, { status: response.status, headers: response.headers });
+      }
+      return response;
+    };
+
+    // Fast path: serve directly from Cloudflare Edge Cache without hitting R2
+    if (edgeCache) {
+      try {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) {
+          if (isEtagMatch(ifNoneMatch, cached.headers.get('etag'))) {
+            if (cached.body) {
+              void cached.body.cancel().catch(() => {});
+            }
+            return buildNotModifiedResponse(cached.headers);
+          }
+          if (isHead) {
+            if (cached.body) {
+              void cached.body.cancel().catch(() => {});
+            }
+            return new Response(null, { status: cached.status, headers: cached.headers });
+          }
+          return cached;
+        }
+      } catch {
+        // Fall through cleanly to R2 origin read if Edge Cache lookup fails
+      }
+    }
+
     // Stream directly from Cloudflare R2 binding if configured & present
     if (r2Bucket) {
       const r2Object = await r2Bucket.get(objectKey);
@@ -1241,22 +1375,30 @@ export async function handleEdgeRequest(
 
         const headers = new Headers();
         headers.set('Content-Type', safeContentType);
-        headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
         headers.set('Access-Control-Allow-Origin', '*');
         headers.set('X-Content-Type-Options', 'nosniff');
         headers.set('Content-Security-Policy', 'sandbox');
-        if (r2Object.httpEtag) {
-          headers.set('ETag', r2Object.httpEtag);
-        }
+        const rawEtag = r2Object.httpEtag?.replace(/[\x00-\x1f\x7f]/g, '').trim();
+        const etag = rawEtag
+          ? rawEtag.startsWith('"') || rawEtag.startsWith('W/"')
+            ? rawEtag
+            : `"${rawEtag}"`
+          : `"r2-${objectKey}"`;
+        headers.set('ETag', etag);
+
         if (objectKey.endsWith('.pdf') || !isSafeInlineMedia) {
           const rawName = objectKey.split('/').pop() || 'coloring-page.bin';
           const safeFilename = rawName.replace(/[^a-zA-Z0-9._-]/g, '-') || 'coloring-page.bin';
           headers.set('Content-Disposition', `attachment; filename="${safeFilename}"`);
         }
-        return new Response(request.method === 'HEAD' ? null : r2Object.body, {
-          status: 200,
-          headers,
-        });
+
+        return finalizeCacheableResponse(
+          new Response(r2Object.body, {
+            status: 200,
+            headers,
+          })
+        );
       }
     }
 
@@ -1273,32 +1415,38 @@ export async function handleEdgeRequest(
         pdfBytes.byteOffset + pdfBytes.byteLength
       ) as ArrayBuffer;
 
-      return new Response(pdfBuffer, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="clorzilla-${sheetId}-${paperSize}.pdf"`,
-          'Cache-Control': 'public, max-age=31536000, immutable',
-          'Access-Control-Allow-Origin': '*',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
+      return finalizeCacheableResponse(
+        new Response(pdfBuffer, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `attachment; filename="clorzilla-${sheetId}-${paperSize}.pdf"`,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            ETag: `"pdf-${sheetId}-${paperSize}"`,
+            'Access-Control-Allow-Origin': '*',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        })
+      );
     }
 
     const artMatch = objectKey.match(/^(lineart|thumbs)\/([a-z0-9-]+)\.(svg|png|webp)$/i);
     if (artMatch) {
       const sheetId = artMatch[2];
       const svg = getLineArtSvg(sheetId);
-      return new Response(svg, {
-        status: 200,
-        headers: {
-          'Content-Type': 'image/svg+xml; charset=utf-8',
-          'Cache-Control': 'public, max-age=31536000, immutable',
-          'Access-Control-Allow-Origin': '*',
-          'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': 'sandbox',
-        },
-      });
+      return finalizeCacheableResponse(
+        new Response(svg, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            ETag: `"svg-${sheetId}"`,
+            'Access-Control-Allow-Origin': '*',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': 'sandbox',
+          },
+        })
+      );
     }
 
     return jsonResponse({ error: 'Asset not found' }, 404);
@@ -1473,7 +1621,18 @@ export async function handleEdgeRequest(
     ) {
       try {
         const catalogDoc = await loadCatalogDocumentForEdge(d1Db);
-        const siteOrigin = (env.PUBLIC_ORIGIN || url.origin).replace(/\/+$/, '');
+        let siteOrigin = url.origin;
+        if (env.PUBLIC_ORIGIN) {
+          try {
+            const parsedPublic = new URL(env.PUBLIC_ORIGIN.trim());
+            if (parsedPublic.protocol === 'https:' || parsedPublic.protocol === 'http:') {
+              siteOrigin = parsedPublic.origin;
+            }
+          } catch {
+            // Keep validated request url.origin fallback
+          }
+        }
+        siteOrigin = siteOrigin.replace(/\/+$/, '');
         const pageMeta = resolveEdgePageSeo(path, url.search, siteOrigin, catalogDoc);
         const rawHtml = await assetResponse.text();
         const enrichedHtml = injectSeoIntoHtml(rawHtml, pageMeta);
@@ -1552,9 +1711,13 @@ async function loadCatalogDocumentForEdge(
 }
 
 export default {
-  async fetch(request: Request, env: CloudflareEnv): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: CloudflareEnv,
+    ctx?: ExecutionContextLike
+  ): Promise<Response> {
     try {
-      return await handleEdgeRequest(request, env);
+      return await handleEdgeRequest(request, env, ctx);
     } catch {
       return adminJsonResponse({ error: 'Unexpected server error. Please try again.' }, 500);
     }

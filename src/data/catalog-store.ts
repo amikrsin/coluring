@@ -195,6 +195,28 @@ export function downloadCatalogJson(doc: StaticCatalogDocument): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function sanitizeCatalogUrl(raw: string | undefined | null, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  if (trimmed === '#') return '#';
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//') && !trimmed.includes('..') ? trimmed : fallback;
+  }
+  if (/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed;
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
 /**
  * Converts the local-first Admin StaticCatalogDocument into the full storefront
  * CatalogResponse so edits in /admin immediately reflect across all public routes.
@@ -247,8 +269,8 @@ export function buildStorefrontCatalog(
     });
 
     // Replace duplicate preview artwork on tracing/handwriting worksheets with distinct bespoke art
-    let resolvedThumb = item.previewWebpUrl;
-    let resolvedLineArt = item.lineArtUrl || item.previewWebpUrl;
+    let resolvedThumb = sanitizeCatalogUrl(item.previewWebpUrl);
+    let resolvedLineArt = sanitizeCatalogUrl(item.lineArtUrl || item.previewWebpUrl);
     if (worksheetFlag && resolvedThumb) {
       const thumbKey = resolvedThumb.trim().toLowerCase();
       if (seenWorksheetThumbs.has(thumbKey)) {
@@ -259,6 +281,10 @@ export function buildStorefrontCatalog(
         seenWorksheetThumbs.add(thumbKey);
       }
     }
+
+    const safePdfUrl = sanitizeCatalogUrl(item.pdfUrl, '#');
+    const safePdfLetterUrl = sanitizeCatalogUrl(item.pdfLetterUrl, safePdfUrl);
+    const safeSourcePdfUrl = sanitizeCatalogUrl(item.sourcePdfUrl || item.pdfUrl, '');
 
     return {
       id: sheetId,
@@ -287,10 +313,10 @@ export function buildStorefrontCatalog(
       createdAt: item.createdAt || new Date().toISOString().split('T')[0],
       thumbnailUrl: resolvedThumb,
       lineArtUrl: resolvedLineArt,
-      sourcePdfUrl: isRemotePdf ? item.sourcePdfUrl || item.pdfUrl : undefined,
+      sourcePdfUrl: isRemotePdf && safeSourcePdfUrl ? safeSourcePdfUrl : undefined,
       pdfUrls: {
-        a4: item.pdfUrl,
-        letter: item.pdfLetterUrl || item.pdfUrl,
+        a4: safePdfUrl,
+        letter: safePdfLetterUrl,
       },
     };
   });

@@ -16,6 +16,11 @@ async function startServer() {
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(
     '/api/admin/upload',
     express.raw({
@@ -31,10 +36,20 @@ async function startServer() {
    * Web Standards Request/Response handler used by Cloudflare Workers & Pages Functions.
    * This guarantees 100% parity between AI Studio preview and Cloudflare production!
    */
+  const SAFE_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
+
   const edgeBridge: express.RequestHandler = async (req, res, next) => {
     try {
-      const origin = `${req.protocol}://${req.get('host') || `localhost:${PORT}`}`;
-      const fullUrl = new URL(req.originalUrl, origin).toString();
+      const rawHost = (req.get('host') || '').trim();
+      const safeHost = SAFE_HOST_RE.test(rawHost) ? rawHost : `localhost:${PORT}`;
+      const origin = `${req.protocol}://${safeHost}`;
+      let fullUrl: string;
+      try {
+        fullUrl = new URL(req.originalUrl, origin).toString();
+      } catch {
+        res.status(400).json({ error: 'Invalid request URL.' });
+        return;
+      }
 
       const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
       const headers: Record<string, string> = {
@@ -42,6 +57,9 @@ async function startServer() {
       };
       if (typeof req.headers.authorization === 'string') {
         headers.authorization = req.headers.authorization;
+      }
+      if (typeof req.headers['if-none-match'] === 'string') {
+        headers['if-none-match'] = req.headers['if-none-match'].slice(0, 512);
       }
       const peerIp = (req.ip || req.socket.remoteAddress || '127.0.0.1').trim();
       headers['x-forwarded-for'] = peerIp;

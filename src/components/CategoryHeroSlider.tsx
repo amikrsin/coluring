@@ -191,18 +191,23 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
             aria-label={`Open ${title} coloring page`}
             className="relative block w-full aspect-[4/5] rounded-xl bg-white border-[1.5px] border-dashed border-[#CBD5E1] dark:border-slate-600 p-1.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E63946]"
           >
-            {(!previewSrc || !imgLoaded) && (
-              <div
-                aria-hidden="true"
-                className="absolute inset-1.5 rounded-lg bg-[#EFECE6] dark:bg-slate-800 animate-pulse"
-              />
-            )}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-1.5 rounded-lg skeleton-shimmer transition-opacity duration-300 ease-out ${
+                previewSrc && imgLoaded ? 'opacity-0' : 'opacity-100'
+              }`}
+            />
             {previewSrc && (
               <img
                 ref={imgRef}
                 key={activeSheet.id}
                 src={previewSrc}
                 alt={title}
+                width={400}
+                height={500}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onLoad={() => setImgLoaded(true)}
                 onError={(e) => {
@@ -212,7 +217,7 @@ export const CategoryHeroSlider: React.FC<CategoryHeroSliderProps> = ({
                   }
                   setImgLoaded(true);
                 }}
-                className={`relative w-full h-full object-contain transition-all duration-300 group-hover:scale-[1.03] ${
+                className={`relative w-full h-full object-contain transition-[opacity,transform] duration-300 ease-out group-hover:scale-[1.03] ${
                   imgLoaded ? 'opacity-100' : 'opacity-0'
                 }`}
               />

@@ -328,7 +328,7 @@ export const Header: React.FC<HeaderProps> = ({
         items.push({
           key: `sub-${slugify(subName)}`,
           title: subName,
-          subtitle: `${count} ${count === 1 ? t.card.page : t.card.pages} · 300 DPI PDF`,
+          subtitle: count >= 3 ? `${count} ${t.card.pages} · 300 DPI PDF` : '300 DPI PDF',
           path: `/${locale}/category/holidays/${slugify(subName)}`,
         });
       }
@@ -343,7 +343,7 @@ export const Header: React.FC<HeaderProps> = ({
         items.push({
           key: `pack-${pack.slug}`,
           title,
-          subtitle: `${pack.sheets.length} ${pack.sheets.length === 1 ? t.card.page : t.card.pages}`,
+          subtitle: pack.sheets.length >= 3 ? `${pack.sheets.length} ${t.card.pages}` : 'Printable Pack',
           path: `/${locale}/coloring-pages/${pack.slug}`,
         });
       }
@@ -464,9 +464,11 @@ export const Header: React.FC<HeaderProps> = ({
                                 {getText(pack.title, locale)}
                               </span>
                             </span>
-                            <span className="text-xs text-[#64748B] dark:text-slate-400 shrink-0 ml-2 tabular-nums">
-                              {pack.sheets.length} {pack.sheets.length === 1 ? t.card.page : t.card.pages}
-                            </span>
+                            {pack.sheets.length >= 3 && (
+                              <span className="text-xs text-[#64748B] dark:text-slate-400 shrink-0 ml-2 tabular-nums">
+                                {pack.sheets.length} {t.card.pages}
+                              </span>
+                            )}
                           </button>
                         ))}
                       </div>
@@ -514,6 +516,27 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Utility Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Direct Top-Bar Tools Link (always visible on mobile & desktop) */}
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onNavigate(`/${locale}/tools`);
+              }}
+              className={`h-9 px-2.5 sm:px-3 rounded-full border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
+                activeRoute === 'tools-index' ||
+                activeRoute === 'tool-letter-tracing' ||
+                activeRoute === 'tool-maze' ||
+                activeRoute === 'tool-math' ||
+                activeRoute === 'tool-lined-paper'
+                  ? 'bg-[#2A9D8F] border-[#2A9D8F] text-white'
+                  : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 text-[#6FD8C8] shrink-0" />
+              <span>{getTracingLocalePack(locale).ui.tools}</span>
+            </button>
+
             {/* In-App PWA Install Prompt (Desktop >= 1024px; available inside drawer on mobile/tablet) */}
             <PWAInstallButton variant="header" t={t} />
 
@@ -837,7 +860,9 @@ export const Header: React.FC<HeaderProps> = ({
                         {item.hot && (
                           <span className="text-[11px] font-extrabold text-[#E63946]">HOT</span>
                         )}
-                        <span>{countByCategory(item.id)}</span>
+                        {countByCategory(item.id) >= 3 && (
+                          <span>{countByCategory(item.id)}</span>
+                        )}
                       </span>
                     </button>
                   ))}
@@ -863,7 +888,9 @@ export const Header: React.FC<HeaderProps> = ({
                         {getText(pack.title, locale)}
                       </div>
                       <div className="text-xs text-[#64748B] dark:text-slate-400 mt-1 tabular-nums">
-                        {pack.sheets.length} {pack.sheets.length === 1 ? t.card.page : t.card.pages} · Free PDF • 300 DPI
+                        {pack.sheets.length >= 3
+                          ? `${pack.sheets.length} ${t.card.pages} · 300 DPI PDF`
+                          : 'Printable Pack · 300 DPI PDF'}
                       </div>
                     </button>
                   ))}
