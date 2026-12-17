@@ -122,19 +122,86 @@ export function hexToRgb(hex: string): RgbColor {
 }
 
 /**
- * Builds an immutable luminance mask of original dark ink outlines (0 = white paper, 255 = pure black ink)
+ * Builds an immutable luminance mask of original neutral dark ink outlines (0 = paper/color, 255 = pure black ink)
  * automatically from ANY rendered SVG, PNG, JPG, or PDF coloring page.
- * Protects both bold outlines and fine interior detail lines from flood-fill leaks and brush smudging.
+ * Saturation-aware: a pixel is treated as outline ink only when it is BOTH dark and neutral/grayscale
+ * (chroma = max(R, G, B) - min(R, G, B) < 28), plus immediately adjacent neutral anti-aliased fringe pixels.
+ * Saturated colored graphics (reference flags, color guides, legends, multi-color art) stay 0 so they
+ * remain completely transparent on the top line-art layer and retain exact original RGB colors.
  */
 export function buildInkMask(baseImageData: ImageData, lineThreshold = 232): Uint8Array {
   const { data, width, height } = baseImageData;
-  const mask = new Uint8Array(width * height);
+  const total = width * height;
+  const mask = new Uint8Array(total);
+  const coreNeutralInk = new Uint8Array(total);
   const denom = Math.max(1, lineThreshold - 17);
-  for (let i = 0; i < width * height; i++) {
+  const darkLumLimit = Math.min(180, lineThreshold);
+  const maxInkChroma = 28;
+
+  // Pass 1: Core dark neutral outline pixels (lum < ~180 AND chroma < 28)
+  for (let i = 0; i < total; i++) {
     const idx = i * 4;
-    const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-    mask[i] = lum < lineThreshold ? Math.min(255, Math.round(((lineThreshold - lum) / denom) * 255)) : 0;
+    if (data[idx + 3] < 16) continue;
+    const r = data[idx];
+    const g = data[idx + 1];
+    const b = data[idx + 2];
+    const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+    const chroma = maxC - minC;
+    if (chroma >= maxInkChroma) continue;
+
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (lum < darkLumLimit) {
+      coreNeutralInk[i] = 1;
+      mask[i] = Math.min(255, Math.round(((lineThreshold - lum) / denom) * 255));
+    }
   }
+
+  // Pass 2: Neutral anti-aliased outline fringe (180 <= lum < lineThreshold) touching core neutral ink
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const i = row + x;
+      if (coreNeutralInk[i]) continue;
+
+      const idx = i * 4;
+      if (data[idx + 3] < 16) continue;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
+      const chroma = maxC - minC;
+      if (chroma >= maxInkChroma) continue;
+
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum >= lineThreshold) continue;
+
+      // Reject light-tinted color fringes (e.g. dark blue/red anti-aliased against white paper)
+      const tintRatio = chroma / Math.max(1, 255 - minC);
+      if (tintRatio >= 0.22) continue;
+
+      let nearCore = false;
+      for (let dy = -1; dy <= 1 && !nearCore; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        const nRow = ny * width;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          if (nx >= 0 && nx < width && coreNeutralInk[nRow + nx]) {
+            nearCore = true;
+            break;
+          }
+        }
+      }
+
+      if (nearCore) {
+        mask[i] = Math.min(255, Math.round(((lineThreshold - lum) / denom) * 255));
+      }
+    }
+  }
+
   return mask;
 }
 
@@ -161,9 +228,8 @@ export function reapplyInkLines(imageData: ImageData, inkMask: Uint8Array): void
 
 /**
  * Returns a clean copy of `baseImageData` with neutral dark/gray line-art pixels lifted to pure
- * white paper (#FFFFFF) so the bottom paint canvas holds only user coloring while the top
- * line-art overlay canvas renders crisp, recolorable, toggleable outlines from `inkMask`.
- * Preserves saturated color pixels if the user uploaded a colorful image.
+ * white paper (#FFFFFF) so the bottom paint canvas holds only user coloring and original colored
+ * guides while the top line-art overlay canvas renders crisp, recolorable, toggleable outlines.
  */
 export function stripNeutralInkFromPaintBase(
   baseImageData: ImageData,
@@ -183,7 +249,7 @@ export function stripNeutralInkFromPaintBase(
       const g = data[idx + 1];
       const b = data[idx + 2];
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      if (chroma <= 48) {
+      if (chroma < 28) {
         data[idx] = 255;
         data[idx + 1] = 255;
         data[idx + 2] = 255;

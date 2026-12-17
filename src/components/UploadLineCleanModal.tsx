@@ -68,41 +68,6 @@ function applyAutoLineClean(
   ctx.putImageData(imageData, 0, 0);
 }
 
-/**
- * Heuristically detect if an uploaded image looks like a camera photo / shaded paper scan
- * (has significant off-white/gray background pixels rather than pure #FFFFFF digital line art).
- */
-function looksLikeCameraPhoto(
-  img: HTMLImageElement,
-  fileName: string
-): boolean {
-  const sampleCanvas = document.createElement('canvas');
-  const sw = Math.min(180, img.naturalWidth || 180);
-  const sh = Math.min(180, img.naturalHeight || 180);
-  sampleCanvas.width = sw;
-  sampleCanvas.height = sh;
-  const ctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return /\.jpe?g$/i.test(fileName);
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, sw, sh);
-  ctx.drawImage(img, 0, 0, sw, sh);
-  const { data } = ctx.getImageData(0, 0, sw, sh);
-
-  let shadedPaperPixels = 0;
-  let total = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    if (lum >= 120 && lum <= 242) {
-      shadedPaperPixels++;
-    }
-    total++;
-  }
-
-  const shadedRatio = total > 0 ? shadedPaperPixels / total : 0;
-  return shadedRatio > 0.22 || /\.jpe?g$/i.test(fileName);
-}
-
 export const UploadLineCleanModal: React.FC<UploadLineCleanModalProps> = ({
   open,
   fileName,
@@ -110,7 +75,7 @@ export const UploadLineCleanModal: React.FC<UploadLineCleanModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
-  const [autoClean, setAutoClean] = useState(true);
+  const [autoClean, setAutoClean] = useState(false);
   const [threshold, setThreshold] = useState(DEFAULT_THRESHOLD);
   const [loadingImage, setLoadingImage] = useState(true);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -124,6 +89,7 @@ export const UploadLineCleanModal: React.FC<UploadLineCleanModalProps> = ({
     sourceImgRef.current = null;
     setLoadingImage(true);
     setImageError(null);
+    setAutoClean(false);
     setThreshold(DEFAULT_THRESHOLD);
 
     const img = new Image();
@@ -135,7 +101,6 @@ export const UploadLineCleanModal: React.FC<UploadLineCleanModalProps> = ({
         return;
       }
       sourceImgRef.current = img;
-      setAutoClean(looksLikeCameraPhoto(img, fileName));
       setLoadingImage(false);
     };
     img.onerror = () => {
